@@ -1,6 +1,3 @@
-# Demo data, safe to run on every boot. The loans are dated relative to today so
-# that both reminders can be tried straight away.
-
 books = [
   [ "100001", "Solaris", "Stanisław Lem" ],
   [ "100002", "Dune", "Frank Herbert" ],
@@ -29,7 +26,6 @@ end
   [ books[1], readers[1], 0 ],
   [ books[2], readers[0], -5 ]
 ].each do |book, reader, days_left|
-  # Skip books that already have history, so a restart does not borrow them again.
   next if book.deleted? || book.borrowings.exists?
 
   borrowed_on = Date.current + days_left - Borrowing::LOAN_PERIOD_DAYS

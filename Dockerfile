@@ -1,5 +1,4 @@
-# Development image: the goal is that `docker compose up` works from a clean
-# clone with no secrets or manual steps. It is not a production image.
+# Development image, not meant for production.
 FROM docker.io/library/ruby:4.0.10-slim
 
 WORKDIR /app

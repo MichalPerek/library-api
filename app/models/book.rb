@@ -2,20 +2,15 @@ class Book < ApplicationRecord
   has_many :borrowings
   has_one :current_borrowing, -> { active }, class_name: "Borrowing"
 
-  # Deleted books stay in the table so borrowing history survives. An explicit
-  # scope is used instead of default_scope to avoid hidden query behaviour.
   scope :kept, -> { where(deleted_at: nil) }
 
   normalizes :title, :author, with: ->(value) { value.strip }
 
-  # A serial number identifies one physical book, so it is never reused,
-  # not even after the book is deleted.
+  # A serial identifies one physical book: never reused, even after deletion.
   validates :serial_number, SixDigitNumber.validation
   validates :title, :author, presence: true
 
-  # borrow!, return_book! and soft_delete! all lock the book row first, so for
-  # one book they run one after another and each sees the others' result.
-
+  # Every write locks the book row first, so writes to one book run in turn.
   def borrow!(reader)
     with_lock do
       ensure_not_deleted!
@@ -25,13 +20,11 @@ class Book < ApplicationRecord
       borrowings.create!(reader: reader, borrowed_at: now, due_on: Borrowing.due_date_for(now))
     end
   rescue ActiveRecord::RecordNotUnique
-    # Backstop: the unique index rejects a second active borrowing even if it
-    # was written without taking the lock.
+    # Backstop for a writer that skips the lock.
     raise LibraryError::BookAlreadyBorrowed
   end
 
-  # The caller names the borrowing being returned. A repeated or delayed request
-  # therefore cannot close the loan of whoever borrowed the book afterwards.
+  # The id stops a repeated return from closing the next reader's loan.
   def return_book!(borrowing_id)
     with_lock do
       ensure_not_deleted!

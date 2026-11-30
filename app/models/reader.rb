@@ -9,6 +9,6 @@ class Reader < ApplicationRecord
   validates :email,
     presence: true,
     format: { with: URI::MailTo::EMAIL_REGEXP, allow_blank: true },
-    # Compares lower(email), which is what the unique index is built on.
+    # Matches the unique index on lower(email).
     uniqueness: { case_sensitive: false }
 end

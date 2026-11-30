@@ -1,7 +1,6 @@
 require "rails_helper"
 
-# Real threads on separate database connections. Test transactions are disabled,
-# otherwise the threads could not see each other's data.
+# No test transaction, so that threads can see each other's data.
 RSpec.describe Book, "under concurrent access", type: :model do
   self.use_transactional_tests = false
 
@@ -14,7 +13,6 @@ RSpec.describe Book, "under concurrent access", type: :model do
     Reader.delete_all
   end
 
-  # Starts all actions at the same moment and returns what each one ended with.
   def race(*actions)
     barrier = Concurrent::CyclicBarrier.new(actions.size)
 
@@ -31,9 +29,8 @@ RSpec.describe Book, "under concurrent access", type: :model do
     end.map(&:value)
   end
 
-  # Holds a lock on the book from another connection while the block runs. It is
-  # the weakest row lock, which conflicts only with FOR UPDATE. Inserts and
-  # updates get past it, so an operation waits only if it takes the book lock.
+  # FOR KEY SHARE conflicts only with FOR UPDATE, so an operation waits here
+  # only if it takes the book lock itself.
   def while_book_is_locked
     locked = Queue.new
     release = Queue.new

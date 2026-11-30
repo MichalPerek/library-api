@@ -1,5 +1,3 @@
-# Runs on a schedule (config/schedule.yml) and enqueues one job per reminder
-# that is due. Running it again is harmless.
 class SendDueRemindersJob < ApplicationJob
   queue_as :default
 

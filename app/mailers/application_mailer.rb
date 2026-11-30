@@ -6,7 +6,6 @@ class ApplicationMailer < ActionMailer::Base
 
   private
 
-  # No real mail is sent, so the payload is written to the log instead.
   def log_payload
     Rails.logger.info(<<~LOG)
       [mail] To: #{message.to.join(", ")}

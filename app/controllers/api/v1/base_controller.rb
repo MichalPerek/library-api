@@ -9,14 +9,11 @@ module Api
         render_error(:unprocessable_content, "validation_failed", "Validation failed", error.record.errors.to_hash)
       end
 
-      # Two identical requests can both pass model validation; the unique index
-      # rejects the second one.
+      # Concurrent requests can both pass validation; the unique index rejects one.
       rescue_from ActiveRecord::RecordNotUnique do
         render_error(:conflict, "conflict", "The record conflicts with an existing one")
       end
 
-      # The database gave up waiting. The transaction was rolled back, so the
-      # client can safely try again.
       rescue_from ActiveRecord::LockWaitTimeout, ActiveRecord::Deadlocked, ActiveRecord::QueryCanceled do
         render_error(:service_unavailable, "busy", "The record is busy, please try again")
       end

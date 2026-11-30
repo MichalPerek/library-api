@@ -11,7 +11,6 @@ class CreateBorrowings < ActiveRecord::Migration[8.1]
 
       t.timestamps
 
-      # The guarantee that a book cannot be on loan twice at the same time.
       t.index :book_id, unique: true, where: "returned_at IS NULL", name: "index_borrowings_one_active_per_book"
       t.index [ :book_id, :borrowed_at ]
       t.index :due_on, where: "returned_at IS NULL", name: "index_borrowings_active_by_due_on"

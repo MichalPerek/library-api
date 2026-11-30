@@ -1,5 +1,4 @@
 Sidekiq::Cron.configure do |config|
-  # A worker restarting around a scheduled time still runs that tick if it is
-  # back within this many seconds.
+  # Seconds within which a tick missed during a restart still runs.
   config.reschedule_grace_period = 600
 end

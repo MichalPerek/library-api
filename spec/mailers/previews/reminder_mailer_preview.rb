@@ -1,5 +1,3 @@
-# Browse at http://localhost:3000/rails/mailers
-# Uses unsaved sample records, so it works with an empty database.
 class ReminderMailerPreview < ActionMailer::Preview
   def due_soon
     ReminderMailer.with(borrowing: sample(due_on: Date.current + Borrowing::DUE_SOON_DAYS)).due_soon

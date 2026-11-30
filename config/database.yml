@@ -5,8 +5,7 @@ default: &default
   username: <%= ENV.fetch("DB_USER", "library") %>
   password: <%= ENV.fetch("DB_PASSWORD", "library") %>
   max_connections: <%= ENV.fetch("RAILS_MAX_THREADS", 5) %>
-  # Postgres waits forever by default, so one stuck transaction could tie up
-  # every request thread.
+  # Postgres waits forever by default.
   variables:
     lock_timeout: 3s
     statement_timeout: 15s
