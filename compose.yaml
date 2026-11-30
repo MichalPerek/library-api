@@ -38,5 +38,14 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  # Runs background jobs and the recurring reminder schedule.
+  worker:
+    <<: *app
+    pull_policy: never
+    command: bin/jobs
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
 volumes:
   pgdata:
