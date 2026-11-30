@@ -8,8 +8,8 @@ RSpec.describe "Borrowing and returning", type: :request do
     post "/api/v1/books/#{book.serial_number}/borrowing", params: { card_number: card_number }, as: :json
   end
 
-  def give_back
-    post "/api/v1/books/#{book.serial_number}/return", as: :json
+  def give_back(borrowing_id = book.borrowings.active.pick(:id))
+    post "/api/v1/books/#{book.serial_number}/return", params: { borrowing_id: borrowing_id }, as: :json
   end
 
   it "borrows a book for 30 days" do
@@ -54,10 +54,32 @@ RSpec.describe "Borrowing and returning", type: :request do
   end
 
   it "refuses to return a book that is not borrowed" do
-    give_back
+    give_back(create(:borrowing, :returned, book: book).id)
 
     expect(response).to have_http_status(:conflict)
     expect(json.dig("error", "code")).to eq("book_not_borrowed")
+  end
+
+  it "does not let a repeated return close the next reader's loan" do
+    borrow
+    first_loan = json.dig("current_borrowing", "id")
+    give_back(first_loan)
+    borrow(create(:reader).card_number)
+
+    give_back(first_loan)
+
+    expect(response).to have_http_status(:conflict)
+    expect(json.dig("error", "code")).to eq("borrowing_not_current")
+    expect(book.borrowings.active.count).to eq(1)
+  end
+
+  it "requires the borrowing id to return a book" do
+    borrow
+
+    post "/api/v1/books/#{book.serial_number}/return", as: :json
+
+    expect(response).to have_http_status(:bad_request)
+    expect(book.borrowings.active.count).to eq(1)
   end
 
   it "refuses to delete a borrowed book" do

@@ -30,10 +30,13 @@ class Book < ApplicationRecord
     raise LibraryError::BookAlreadyBorrowed
   end
 
-  def return_book!
+  # The caller names the borrowing being returned. A repeated or delayed request
+  # therefore cannot close the loan of whoever borrowed the book afterwards.
+  def return_book!(borrowing_id)
     with_lock do
       ensure_not_deleted!
       borrowing = borrowings.active.first or raise LibraryError::BookNotBorrowed
+      raise LibraryError::BorrowingNotCurrent unless borrowing.id.to_s == borrowing_id.to_s
 
       borrowing.update!(returned_at: Time.current)
       borrowing

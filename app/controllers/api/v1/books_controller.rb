@@ -9,9 +9,12 @@ module Api
 
       def show
         book = find_book(params[:serial_number])
-        history = book.borrowings.includes(:reader).order(borrowed_at: :desc, id: :desc)
+        history = book.borrowings.includes(:reader).order(borrowed_at: :desc, id: :desc).to_a
+        # Taken from the same query, so status and history cannot disagree.
+        current = history.find { |borrowing| borrowing.returned_at.nil? }
 
-        render json: BookSerializer.call(book).merge(borrowings: history.map { |borrowing| BorrowingSerializer.call(borrowing) })
+        render json: BookSerializer.call(book, current_borrowing: current)
+          .merge(borrowings: history.map { |borrowing| BorrowingSerializer.call(borrowing) })
       end
 
       def create

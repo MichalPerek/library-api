@@ -22,6 +22,10 @@ class LibraryError < StandardError
     def message = "Book is not borrowed"
   end
 
+  class BorrowingNotCurrent < self
+    def message = "This is not the book's current borrowing"
+  end
+
   class BookBorrowed < self
     def message = "A borrowed book cannot be deleted"
   end
