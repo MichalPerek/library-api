@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_30_000001) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_30_000002) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -25,5 +25,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_000001) do
     t.check_constraint "btrim(author::text) <> ''::text", name: "books_author_present"
     t.check_constraint "btrim(title::text) <> ''::text", name: "books_title_present"
     t.check_constraint "serial_number::text ~ '^[0-9]{6}$'::text", name: "books_serial_number_format"
+  end
+
+  create_table "readers", force: :cascade do |t|
+    t.string "card_number", limit: 6, null: false
+    t.string "name", null: false
+    t.string "email", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index "lower((email)::text)", name: "index_readers_on_lower_email", unique: true
+    t.index ["card_number"], name: "index_readers_on_card_number", unique: true
+    t.check_constraint "btrim(name::text) <> ''::text", name: "readers_name_present"
+    t.check_constraint "card_number::text ~ '^[0-9]{6}$'::text", name: "readers_card_number_format"
   end
 end
