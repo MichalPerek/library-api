@@ -30,8 +30,11 @@ Rails.application.configure do
   # Change to :null_store to avoid any caching.
   config.cache_store = :memory_store
 
-  # Don't care if the mailer can't send.
-  config.action_mailer.raise_delivery_errors = false
+  # No real mail: deliveries are kept in memory and logged by ApplicationMailer.
+  # Errors are raised so that a failed reminder job is retried.
+  config.action_mailer.delivery_method = :test
+  config.action_mailer.raise_delivery_errors = true
+  config.action_mailer.preview_paths << Rails.root.join("spec/mailers/previews").to_s
 
   # Make template changes take effect immediately.
   config.action_mailer.perform_caching = false
