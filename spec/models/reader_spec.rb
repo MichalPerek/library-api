@@ -15,6 +15,16 @@ RSpec.describe Reader, type: :model do
     expect(build(:reader, email: "ADA@example.com")).not_to be_valid
   end
 
+  it "checks email uniqueness in a way the index can serve" do
+    queries = []
+    listener = ->(*, payload) { queries << payload[:sql] }
+
+    ActiveSupport::Notifications.subscribed(listener, "sql.active_record") { build(:reader).valid? }
+
+    expect(queries.grep(/"readers"\."email"/)).to all(match(/LOWER\("readers"\."email"\)/i))
+    expect(queries.grep(/LOWER\("readers"\."email"\)/i)).not_to be_empty
+  end
+
   it "rejects a malformed email" do
     expect(build(:reader, email: "not-an-email")).not_to be_valid
   end

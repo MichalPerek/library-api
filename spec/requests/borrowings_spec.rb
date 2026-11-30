@@ -99,6 +99,15 @@ RSpec.describe "Borrowing and returning", type: :request do
     expect(response).to have_http_status(:not_found)
   end
 
+  it "answers 503 when the book stays locked" do
+    allow_any_instance_of(Book).to receive(:borrow!).and_raise(ActiveRecord::LockWaitTimeout)
+
+    borrow
+
+    expect(response).to have_http_status(:service_unavailable)
+    expect(json.dig("error", "code")).to eq("busy")
+  end
+
   it "shows availability in the list" do
     borrow
     available = create(:book)

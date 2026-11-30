@@ -15,6 +15,12 @@ module Api
         render_error(:conflict, "conflict", "The record conflicts with an existing one")
       end
 
+      # The database gave up waiting. The transaction was rolled back, so the
+      # client can safely try again.
+      rescue_from ActiveRecord::LockWaitTimeout, ActiveRecord::Deadlocked, ActiveRecord::QueryCanceled do
+        render_error(:service_unavailable, "busy", "The record is busy, please try again")
+      end
+
       rescue_from ActionController::ParameterMissing do |error|
         render_error(:bad_request, "bad_request", "Missing or invalid parameter: #{error.param}")
       end
