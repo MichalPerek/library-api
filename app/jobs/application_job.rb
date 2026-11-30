@@ -1,7 +1,5 @@
 class ApplicationJob < ActiveJob::Base
-  # Automatically retry jobs that encountered a deadlock
-  # retry_on ActiveRecord::Deadlocked
-
-  # Most jobs are safe to ignore if the underlying records are no longer available
-  # discard_on ActiveJob::DeserializationError
+  # Redis is not part of the database transaction: without this a worker could
+  # pick up a job before the data is committed, or after it was rolled back.
+  self.enqueue_after_transaction_commit = true
 end

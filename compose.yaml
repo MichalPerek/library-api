@@ -4,10 +4,12 @@ x-app: &app
     DB_HOST: db
     DB_USER: library
     DB_PASSWORD: library
+    REDIS_URL: redis://redis:6379/0
 
 services:
   db:
     image: postgres:18
+    restart: unless-stopped
     environment:
       POSTGRES_USER: library
       POSTGRES_PASSWORD: library
@@ -20,7 +22,20 @@ services:
       timeout: 3s
       retries: 30
 
-  # Runs once, so web and worker never race on migrations.
+  # Job queues. Queued jobs must survive a restart and must never be evicted.
+  redis:
+    image: redis:8.8
+    restart: unless-stopped
+    command: redis-server --appendonly yes --maxmemory-policy noeviction
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Runs once, so the other services never race on migrations.
   migrate:
     <<: *app
     build: .
@@ -32,20 +47,34 @@ services:
   web:
     <<: *app
     pull_policy: never
+    restart: unless-stopped
     ports:
       - "${WEB_PORT:-3000}:3000"
-    depends_on:
+    depends_on: &ready
       migrate:
         condition: service_completed_successfully
+      redis:
+        condition: service_healthy
 
-  # Runs background jobs and the recurring reminder schedule.
+  # Runs the reminder schedule and the scan for due loans.
   worker:
     <<: *app
     pull_policy: never
-    command: bin/jobs
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
+    restart: unless-stopped
+    command: bundle exec sidekiq -q default
+    # Longer than Sidekiq's own 25 second shutdown timeout.
+    stop_grace_period: 30s
+    depends_on: *ready
+
+  # Sends email and does nothing else. Scale it separately if mail backs up.
+  mailer-worker:
+    <<: *app
+    pull_policy: never
+    restart: unless-stopped
+    command: bundle exec sidekiq -q mailers
+    stop_grace_period: 30s
+    depends_on: *ready
 
 volumes:
   pgdata:
+  redisdata:

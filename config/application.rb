@@ -43,7 +43,7 @@ module LibraryApi
     # Skip views, helpers and assets when generating a new resource.
     config.api_only = true
 
-    # Jobs are stored in Postgres and executed by the separate `worker` service.
-    config.active_job.queue_adapter = :solid_queue
+    # Jobs go to Redis and are executed by the Sidekiq worker services.
+    config.active_job.queue_adapter = :sidekiq
   end
 end

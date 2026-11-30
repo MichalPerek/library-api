@@ -1,6 +1,8 @@
-# Runs on a schedule (config/recurring.yml) and enqueues one job per reminder
+# Runs on a schedule (config/schedule.yml) and enqueues one job per reminder
 # that is due. Running it again is harmless.
 class SendDueRemindersJob < ApplicationJob
+  queue_as :default
+
   def perform
     Borrowing::REMINDER_SENT_COLUMNS.each_key do |kind|
       Borrowing.awaiting_reminder(kind).find_each do |borrowing|

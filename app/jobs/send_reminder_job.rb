@@ -2,6 +2,12 @@
 # after sending but before the commit, the reminder is sent again: a duplicate
 # is preferred over a silently lost one.
 class SendReminderJob < ApplicationJob
+  # Email has its own queue and worker, so a slow mail server delays nothing else.
+  queue_as :mailers
+
+  # Active Job does the retrying. When it gives up, the job goes straight to
+  # Sidekiq's dead set instead of being retried again by Sidekiq.
+  sidekiq_options retry: 0
   retry_on StandardError, wait: :polynomially_longer, attempts: 5
 
   def perform(borrowing_id, kind)

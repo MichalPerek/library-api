@@ -4,7 +4,8 @@ gem "rails", "~> 8.1.4", ">= 8.1.4.1"
 gem "pg", "~> 1.1"
 gem "puma", ">= 5.0"
 gem "bootsnap", require: false
-gem "solid_queue", "~> 1.7"
+gem "sidekiq", "~> 8.1"
+gem "sidekiq-cron", "~> 2.4"
 gem "tzinfo-data", platforms: %i[ windows jruby ]
 
 group :development, :test do
