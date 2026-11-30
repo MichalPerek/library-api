@@ -140,6 +140,10 @@ How delivery behaves:
 3. It marks the reminder as sent. If sending fails, the claim is released and the
    job retries. A claim left by a dead worker expires after 10 minutes.
 
+Every background job is retried with exponential backoff and jitter: six
+attempts, waiting about 15s, 30s, 1m, 2m and 4m. After that it goes to Sidekiq's
+dead set. A reminder that is still unsent is queued again by the next scan.
+
 A crash between steps 2 and 3 causes a duplicate, which is better than a reminder
 silently lost.
 
