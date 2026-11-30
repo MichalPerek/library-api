@@ -4,7 +4,9 @@ Rails.application.configure do
   # Settings specified here will take precedence over those in config/application.rb.
 
   # Log to STDOUT so `docker compose logs` shows requests and reminder emails.
+  # SQL and job-polling debug lines would bury the reminder emails.
   $stdout.sync = true
+  config.log_level = :info
   config.logger = ActiveSupport::TaggedLogging.logger($stdout)
 
   # Make code changes take effect immediately without server restart.
