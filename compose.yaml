@@ -1,0 +1,42 @@
+x-app: &app
+  image: library-api
+  environment:
+    DB_HOST: db
+    DB_USER: library
+    DB_PASSWORD: library
+
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: library
+      POSTGRES_PASSWORD: library
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      # -h forces TCP, so the temporary init server does not count as ready.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "library"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Runs once, so web and worker never race on migrations.
+  migrate:
+    <<: *app
+    build: .
+    command: bin/rails db:prepare db:seed
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    <<: *app
+    pull_policy: never
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  pgdata:

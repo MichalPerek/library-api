@@ -1,0 +1,6 @@
+#!/bin/bash -e
+
+# A pid file left over from a stopped container would block the next boot.
+rm -f tmp/pids/server.pid
+
+exec "$@"

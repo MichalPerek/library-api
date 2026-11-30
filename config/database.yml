@@ -1,0 +1,19 @@
+default: &default
+  adapter: postgresql
+  encoding: unicode
+  host: <%= ENV.fetch("DB_HOST", "localhost") %>
+  username: <%= ENV.fetch("DB_USER", "library") %>
+  password: <%= ENV.fetch("DB_PASSWORD", "library") %>
+  max_connections: <%= ENV.fetch("RAILS_MAX_THREADS", 5) %>
+
+development:
+  <<: *default
+  database: library_api_development
+
+test:
+  <<: *default
+  database: library_api_test
+
+production:
+  <<: *default
+  database: library_api_production
