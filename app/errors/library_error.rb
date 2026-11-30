@@ -8,4 +8,21 @@ class LibraryError < StandardError
     def status = :not_found
     def message = "Book not found"
   end
+
+  class ReaderNotFound < self
+    def status = :unprocessable_content
+    def message = "No reader with this card number"
+  end
+
+  class BookAlreadyBorrowed < self
+    def message = "Book is already borrowed"
+  end
+
+  class BookNotBorrowed < self
+    def message = "Book is not borrowed"
+  end
+
+  class BookBorrowed < self
+    def message = "A borrowed book cannot be deleted"
+  end
 end

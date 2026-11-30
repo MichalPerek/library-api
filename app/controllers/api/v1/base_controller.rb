@@ -25,6 +25,10 @@ module Api
 
       private
 
+      def find_book(serial_number)
+        Book.kept.find_by(serial_number: serial_number) || raise(LibraryError::BookNotFound)
+      end
+
       def render_error(status, code, message, details = nil)
         render status: status, json: { error: { code: code, message: message, details: details }.compact }
       end

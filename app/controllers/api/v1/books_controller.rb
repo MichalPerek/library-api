@@ -2,13 +2,16 @@ module Api
   module V1
     class BooksController < BaseController
       def index
-        books = Book.kept.order(:serial_number)
+        books = Book.kept.includes(current_borrowing: :reader).order(:serial_number)
 
         render json: { books: books.map { |book| BookSerializer.call(book) } }
       end
 
       def show
-        render json: BookSerializer.call(find_book)
+        book = find_book(params[:serial_number])
+        history = book.borrowings.includes(:reader).order(borrowed_at: :desc, id: :desc)
+
+        render json: BookSerializer.call(book).merge(borrowings: history.map { |borrowing| BorrowingSerializer.call(borrowing) })
       end
 
       def create
@@ -18,15 +21,9 @@ module Api
       end
 
       def destroy
-        find_book.update!(deleted_at: Time.current)
+        find_book(params[:serial_number]).soft_delete!
 
         head :no_content
-      end
-
-      private
-
-      def find_book
-        Book.kept.find_by(serial_number: params[:serial_number]) || raise(LibraryError::BookNotFound)
       end
     end
   end

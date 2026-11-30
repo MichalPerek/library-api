@@ -1,4 +1,6 @@
 class Reader < ApplicationRecord
+  has_many :borrowings
+
   normalizes :name, with: ->(value) { value.strip }
   normalizes :email, with: ->(value) { value.strip.downcase }
 
