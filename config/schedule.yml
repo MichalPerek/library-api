@@ -1,8 +1,8 @@
 # Loaded by sidekiq-cron when a worker starts. Both workers load it; each tick is
 # still enqueued only once.
 send_due_reminders:
-  # Hourly during the day, library time. Repeated runs send nothing twice, and a
-  # run missed in the morning is made up by a later one the same day.
-  cron: "0 9-20 * * * Europe/Warsaw"
+  # Every 15 minutes during the day, library time. Repeated runs send nothing
+  # twice, and a reminder that failed is picked up again by a later run.
+  cron: "*/15 9-20 * * * Europe/Warsaw"
   class: SendDueRemindersJob
   queue: default

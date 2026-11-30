@@ -2,11 +2,16 @@ class Borrowing < ApplicationRecord
   LOAN_PERIOD_DAYS = 30
   DUE_SOON_DAYS = 3
 
-  # Each kind matches a ReminderMailer method; the column records that it was sent.
-  REMINDER_SENT_COLUMNS = {
-    "due_soon" => :due_soon_reminder_sent_at,
-    "due_today" => :due_date_reminder_sent_at
+  # Each kind matches a ReminderMailer method. `claimed` marks that a worker is
+  # sending that reminder right now, `sent` that it has gone out.
+  REMINDER_COLUMNS = {
+    "due_soon" => { claimed: :due_soon_reminder_claimed_at, sent: :due_soon_reminder_sent_at },
+    "due_today" => { claimed: :due_date_reminder_claimed_at, sent: :due_date_reminder_sent_at }
   }.freeze
+
+  # After this long a claim counts as abandoned. It must exceed the mail server
+  # timeouts and be shorter than the gap between scheduled scans.
+  REMINDER_CLAIM_TIMEOUT = 10.minutes
 
   belongs_to :book
   belongs_to :reader
@@ -20,8 +25,18 @@ class Borrowing < ApplicationRecord
     today = Date.current
     due_on = { "due_soon" => (today + 1)..(today + DUE_SOON_DAYS), "due_today" => today }.fetch(kind)
 
-    active.where(due_on: due_on, REMINDER_SENT_COLUMNS.fetch(kind) => nil)
+    active.where(due_on: due_on, REMINDER_COLUMNS.fetch(kind)[:sent] => nil)
   }
+
+  # Takes the right to send one reminder. It is a single UPDATE, so of several
+  # workers only one gets true, and no lock is held once it returns.
+  def self.claim_reminder(id, kind)
+    column = REMINDER_COLUMNS.fetch(kind)[:claimed]
+
+    awaiting_reminder(kind)
+      .where(id: id, column => [ nil, ..REMINDER_CLAIM_TIMEOUT.ago ])
+      .update_all(column => Time.current) == 1
+  end
 
   # The due date is a calendar day in the library's time zone. It is stored, so
   # a later change of the loan period does not move existing due dates.

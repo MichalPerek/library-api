@@ -72,6 +72,46 @@ RSpec.describe "Due date reminders", type: :job do
     expect(subjects).to be_empty
   end
 
+  it "skips a reminder another worker is sending" do
+    travel_to Time.zone.local(2026, 11, 28, 9) do
+      borrowing.update!(due_soon_reminder_claimed_at: 1.minute.ago)
+      SendReminderJob.perform_now(borrowing.id, "due_soon")
+    end
+
+    expect(subjects).to be_empty
+  end
+
+  it "takes over a reminder whose worker died while sending" do
+    travel_to Time.zone.local(2026, 11, 28, 9) do
+      borrowing.update!(due_soon_reminder_claimed_at: 11.minutes.ago)
+      SendReminderJob.perform_now(borrowing.id, "due_soon")
+    end
+
+    expect(subjects.size).to eq(1)
+  end
+
+  it "holds no transaction open while sending" do
+    outside = ActiveRecord::Base.connection.open_transactions
+    during = nil
+    allow_any_instance_of(ActionMailer::MessageDelivery).to receive(:deliver_now) do
+      during = ActiveRecord::Base.connection.open_transactions
+    end
+
+    travel_to(Time.zone.local(2026, 11, 28, 9)) { SendReminderJob.perform_now(borrowing.id, "due_soon") }
+
+    expect(during).to eq(outside)
+  end
+
+  it "releases the claim when the worker is interrupted" do
+    allow_any_instance_of(ActionMailer::MessageDelivery).to receive(:deliver_now).and_raise(Interrupt)
+
+    travel_to Time.zone.local(2026, 11, 28, 9) do
+      expect { SendReminderJob.perform_now(borrowing.id, "due_soon") }.to raise_error(Interrupt)
+    end
+
+    expect(borrowing.reload.due_soon_reminder_claimed_at).to be_nil
+  end
+
   it "leaves the reminder unsent and retries when delivery fails" do
     allow_any_instance_of(ActionMailer::MessageDelivery).to receive(:deliver_now).and_raise(IOError)
 
@@ -79,7 +119,7 @@ RSpec.describe "Due date reminders", type: :job do
       SendReminderJob.perform_now(borrowing.id, "due_soon")
     end
 
-    expect(borrowing.reload.due_soon_reminder_sent_at).to be_nil
+    expect(borrowing.reload).to have_attributes(due_soon_reminder_sent_at: nil, due_soon_reminder_claimed_at: nil)
     expect(SendReminderJob).to have_been_enqueued
   end
 end

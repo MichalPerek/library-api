@@ -4,9 +4,9 @@ class SendDueRemindersJob < ApplicationJob
   queue_as :default
 
   def perform
-    Borrowing::REMINDER_SENT_COLUMNS.each_key do |kind|
-      Borrowing.awaiting_reminder(kind).find_each do |borrowing|
-        SendReminderJob.perform_later(borrowing.id, kind)
+    Borrowing::REMINDER_COLUMNS.each_key do |kind|
+      Borrowing.awaiting_reminder(kind).in_batches(of: 1_000) do |batch|
+        ActiveJob.perform_all_later(batch.ids.map { |id| SendReminderJob.new(id, kind) })
       end
     end
   end
