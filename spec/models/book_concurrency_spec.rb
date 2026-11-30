@@ -31,6 +31,55 @@ RSpec.describe Book, "under concurrent access", type: :model do
     end.map(&:value)
   end
 
+  # Holds a lock on the book from another connection while the block runs. It is
+  # the weakest row lock, which conflicts only with FOR UPDATE. Inserts and
+  # updates get past it, so an operation waits only if it takes the book lock.
+  def while_book_is_locked
+    locked = Queue.new
+    release = Queue.new
+    holder = Thread.new do
+      ActiveRecord::Base.connection_pool.with_connection do
+        Book.transaction do
+          Book.lock("FOR KEY SHARE").find(book.id)
+          locked << true
+          release.pop
+        end
+      end
+    end
+    locked.pop
+
+    connection = ActiveRecord::Base.connection
+    previous = connection.select_value("SHOW lock_timeout")
+    connection.execute("SET lock_timeout = '200ms'")
+    yield
+  ensure
+    release << true
+    holder&.join
+    connection&.execute("SET lock_timeout = #{connection.quote(previous)}") if previous
+  end
+
+  describe "taking the book lock" do
+    it "happens when borrowing" do
+      while_book_is_locked do
+        expect { Book.find(book.id).borrow!(readers.first) }.to raise_error(ActiveRecord::LockWaitTimeout)
+      end
+    end
+
+    it "happens when returning" do
+      borrowing = book.borrow!(readers.first)
+
+      while_book_is_locked do
+        expect { Book.find(book.id).return_book!(borrowing.id) }.to raise_error(ActiveRecord::LockWaitTimeout)
+      end
+    end
+
+    it "happens when deleting" do
+      while_book_is_locked do
+        expect { Book.find(book.id).soft_delete! }.to raise_error(ActiveRecord::LockWaitTimeout)
+      end
+    end
+  end
+
   it "lets only one of several simultaneous borrowers get the book" do
     results = race(*readers.map { |reader| -> { Book.find(book.id).borrow!(reader) } })
 
