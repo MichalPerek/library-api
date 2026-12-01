@@ -1,0 +1,17 @@
+/.git/
+/.gitignore
+/.bundle
+/.env*
+/config/master.key
+/config/credentials/*.key
+/log/*
+/tmp/*
+!/log/.keep
+!/tmp/.keep
+/tmp/pids/*
+!/tmp/pids/.keep
+/.devcontainer
+/.idea
+.DS_Store
+/.dockerignore
+/Dockerfile*
