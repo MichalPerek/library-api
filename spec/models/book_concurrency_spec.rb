@@ -84,6 +84,17 @@ RSpec.describe Book, "under concurrent access", type: :model do
     expect(book.borrowings.active.count).to eq(1)
   end
 
+  it "sees a return that finished while it waited for the lock" do
+    loan = book.borrow!(readers.first)
+    # Another return gets in just before this one takes the lock.
+    allow(book).to receive(:lock!).and_wrap_original do |lock, *args|
+      Book.find(book.id).return_book!(loan.id)
+      lock.call(*args)
+    end
+
+    expect { book.return_book!(loan.id) }.to raise_error(LibraryError::BookNotBorrowed)
+  end
+
   it "never leaves a deleted book on loan" do
     results = race(
       -> { Book.find(book.id).borrow!(readers.first) },

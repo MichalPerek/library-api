@@ -9,6 +9,17 @@ RSpec.describe "Books API", type: :request do
 
       expect(response).to have_http_status(:created)
       expect(json).to include("serial_number" => "000042", "title" => "Dune", "author" => "Frank Herbert")
+      expect(Book.find_by(serial_number: "000042")).to have_attributes(title: "Dune", author: "Frank Herbert")
+    end
+
+    # Two requests can both pass validation; the unique index then rejects one.
+    it "answers 409 when the unique index rejects a duplicate" do
+      allow(Book).to receive(:create!).and_raise(ActiveRecord::RecordNotUnique)
+
+      post "/api/v1/books", params: attributes, as: :json
+
+      expect(response).to have_http_status(:conflict)
+      expect(json.dig("error", "code")).to eq("conflict")
     end
 
     # A query after the commit could time out and report a saved book as failed.

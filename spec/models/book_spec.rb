@@ -17,6 +17,13 @@ RSpec.describe Book, type: :model do
     expect(build(:book, serial_number: "111111")).not_to be_valid
   end
 
+  it "enforces a unique serial number in the database" do
+    taken = create(:book).serial_number
+    other = create(:book)
+
+    expect { other.update_column(:serial_number, taken) }.to raise_error(ActiveRecord::RecordNotUnique)
+  end
+
   it "requires a title and an author" do
     book = build(:book, title: "  ", author: nil)
 

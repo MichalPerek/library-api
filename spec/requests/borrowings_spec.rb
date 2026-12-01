@@ -13,13 +13,14 @@ RSpec.describe "Borrowing and returning", type: :request do
   end
 
   it "borrows a book for 30 days" do
-    travel_to Time.zone.local(2026, 11, 30, 12) do
+    # Just after local midnight (still 9 October in UTC), and the clocks go back during the loan.
+    travel_to Time.zone.local(2026, 10, 10, 0, 30) do
       borrow
     end
 
     expect(response).to have_http_status(:created)
     expect(json["status"]).to eq("borrowed")
-    expect(json["current_borrowing"]).to include("due_on" => "2026-12-30", "returned_at" => nil)
+    expect(json["current_borrowing"]).to include("due_on" => "2026-11-09", "returned_at" => nil)
     expect(json.dig("current_borrowing", "reader", "card_number")).to eq("000555")
   end
 
@@ -120,6 +121,7 @@ RSpec.describe "Borrowing and returning", type: :request do
   it "shows availability in the list" do
     borrow
     available = create(:book)
+    create(:borrowing, :returned, book: available)
 
     get "/api/v1/books"
 

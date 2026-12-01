@@ -8,13 +8,14 @@ RSpec.describe ReminderMailer, type: :mailer do
 
     expect(mail.to).to eq([ borrowing.reader.email ])
     expect(mail.subject).to include(borrowing.book.title, "December 01, 2026")
-    expect(mail.body.decoded).to include(borrowing.reader.name, borrowing.book.serial_number)
+    expect(mail.body.decoded).to include(borrowing.reader.name, borrowing.book.title, borrowing.book.serial_number)
   end
 
   it "tells the reader when a book is due today" do
     mail = described_class.with(borrowing: borrowing).due_today
 
-    expect(mail.subject).to include("due today")
+    expect(mail.subject).to include(borrowing.book.title, "due today")
+    expect(mail.body.decoded).to include(borrowing.book.title)
   end
 
   it "logs the payload on delivery" do

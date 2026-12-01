@@ -36,6 +36,13 @@ RSpec.describe Reader, type: :model do
     expect { other.update_column(:email, "ADA@example.com") }.to raise_error(ActiveRecord::RecordNotUnique)
   end
 
+  it "enforces a unique card number in the database" do
+    taken = create(:reader).card_number
+    other = create(:reader)
+
+    expect { other.update_column(:card_number, taken) }.to raise_error(ActiveRecord::RecordNotUnique)
+  end
+
   it "limits the length of the name and email" do
     reader = create(:reader, name: "ł" * 255, email: "#{"a" * 242}@example.com")
     reader.assign_attributes(name: "a" * 256, email: "#{"a" * 243}@example.com")
