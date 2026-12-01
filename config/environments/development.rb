@@ -16,7 +16,9 @@ Rails.application.configure do
   end
 
   config.cache_store = :memory_store
-  config.action_mailer.delivery_method = :test
+  # Nothing is sent; ApplicationMailer logs each email. The :test delivery
+  # method would keep every one of them in memory.
+  config.action_mailer.perform_deliveries = false
   config.action_mailer.raise_delivery_errors = true
   config.action_mailer.preview_paths << Rails.root.join("spec/mailers/previews").to_s
   config.action_mailer.perform_caching = false
