@@ -12,14 +12,18 @@ RSpec.describe "Books API", type: :request do
       expect(Book.find_by(serial_number: "000042")).to have_attributes(title: "Dune", author: "Frank Herbert")
     end
 
-    # Two requests can both pass validation; the unique index then rejects one.
-    it "answers 409 when the unique index rejects a duplicate" do
-      allow(Book).to receive(:create!).and_raise(ActiveRecord::RecordNotUnique)
+    it "reports a duplicate the same way when another request saves it after validation" do
+      create(:book, serial_number: "000042")
+      book = Book.new(attributes)
+      allow(Book).to receive(:new).and_return(book)
+      # Skipping validation stands for having passed it before the other save.
+      allow(book).to receive(:save!).and_wrap_original { |save| save.call(validate: false) }
 
       post "/api/v1/books", params: attributes, as: :json
 
-      expect(response).to have_http_status(:conflict)
-      expect(json.dig("error", "code")).to eq("conflict")
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(json.dig("error", "code")).to eq("validation_failed")
+      expect(json.dig("error", "details")).to eq("serial_number" => [ "has already been taken" ])
     end
 
     # A query after the commit could time out and report a saved book as failed.

@@ -41,12 +41,13 @@ number or boolean gives `400`); `borrowing_id` may be a number or a string. A
 trimming, also database constraints: title 500, author 255, name 255, email 254.
 
 Errors are `{"error": {"code": "...", "message": "..."}}`, plus `details` on
-validation errors:
+validation errors. A taken serial number, card number or email is a
+`validation_failed`, even when two requests race.
 
 - `400 bad_request`: missing or mistyped field, invalid JSON, null byte
 - `404 book_not_found`; `422 validation_failed`, `reader_not_found`
 - `409 book_already_borrowed`, `book_not_borrowed`, `book_borrowed`,
-  `borrowing_not_current`, `conflict`
+  `borrowing_not_current`
 - `503 busy`: lock or statement timeout, deadlock, serialization conflict; safe
   to retry
 
