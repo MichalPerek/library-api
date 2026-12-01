@@ -1,0 +1,352 @@
+openapi: 3.1.0
+info:
+  title: Library API
+  version: "1"
+  description: >-
+    Books, readers and loans, for library staff. No authentication.
+    Errors from the endpoints below share one shape; `code` is stable and
+    meant for programs.
+servers:
+  - url: /api/v1
+tags:
+  - name: Books
+  - name: Loans
+  - name: Readers
+
+paths:
+  /books:
+    get:
+      tags: [Books]
+      summary: List books with availability
+      description: Ordered by serial number. Deleted books are left out. Not paginated.
+      responses:
+        "200":
+          description: All books
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [books]
+                properties:
+                  books:
+                    type: array
+                    items: { $ref: "#/components/schemas/Book" }
+        "503": { $ref: "#/components/responses/Busy" }
+    post:
+      tags: [Books]
+      summary: Add a book
+      description: The fields may also be nested under `book`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewBook" }
+            example: { serial_number: "000123", title: Ulysses, author: James Joyce }
+      responses:
+        "201":
+          description: The new book
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Book" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "422":
+          description: Invalid value, or the serial number is taken (even by a deleted book)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                error:
+                  code: validation_failed
+                  message: Validation failed
+                  details: { serial_number: [has already been taken] }
+        "503": { $ref: "#/components/responses/Busy" }
+
+  /books/{serial_number}:
+    parameters:
+      - $ref: "#/components/parameters/SerialNumber"
+    get:
+      tags: [Books]
+      summary: Show a book with its borrowing history
+      description: History is newest first, and not paginated.
+      responses:
+        "200":
+          description: The book
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BookWithHistory" }
+        "404": { $ref: "#/components/responses/BookNotFound" }
+        "503": { $ref: "#/components/responses/Busy" }
+    delete:
+      tags: [Books]
+      summary: Delete a book
+      description: >-
+        History stays in the database but is no longer shown, and the serial
+        number cannot be used again.
+      responses:
+        "204":
+          description: Deleted
+        "404": { $ref: "#/components/responses/BookNotFound" }
+        "409":
+          description: The book is on loan
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                error: { code: book_borrowed, message: A borrowed book cannot be deleted }
+        "503": { $ref: "#/components/responses/Busy" }
+
+  /books/{serial_number}/borrowing:
+    parameters:
+      - $ref: "#/components/parameters/SerialNumber"
+    post:
+      tags: [Loans]
+      summary: Borrow a book
+      description: The book is due 30 calendar days after today, in Europe/Warsaw.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [card_number]
+              properties:
+                card_number: { $ref: "#/components/schemas/SixDigits" }
+            example: { card_number: "200001" }
+      responses:
+        "201":
+          description: The book, now borrowed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Book" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/BookNotFound" }
+        "409":
+          description: Already on loan
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                error: { code: book_already_borrowed, message: Book is already borrowed }
+        "422":
+          description: Unknown card number
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                error: { code: reader_not_found, message: No reader with this card number }
+        "503": { $ref: "#/components/responses/Busy" }
+
+  /books/{serial_number}/return:
+    parameters:
+      - $ref: "#/components/parameters/SerialNumber"
+    post:
+      tags: [Loans]
+      summary: Return a book
+      description: >-
+        Needs the id of the current loan (`current_borrowing.id`), so that a
+        repeated or delayed request cannot close a later loan.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [borrowing_id]
+              properties:
+                borrowing_id:
+                  type: integer
+                  description: A numeric string is accepted too.
+            example: { borrowing_id: 4 }
+      responses:
+        "200":
+          description: The book, now available
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Book" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/BookNotFound" }
+        "409":
+          description: Nothing to return, or the id is not the current loan
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                notBorrowed:
+                  value:
+                    error: { code: book_not_borrowed, message: Book is not borrowed }
+                notCurrent:
+                  value:
+                    error:
+                      code: borrowing_not_current
+                      message: This is not the book's current borrowing
+        "503": { $ref: "#/components/responses/Busy" }
+
+  /readers:
+    get:
+      tags: [Readers]
+      summary: List readers
+      description: Ordered by card number. Not paginated.
+      responses:
+        "200":
+          description: All readers
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [readers]
+                properties:
+                  readers:
+                    type: array
+                    items: { $ref: "#/components/schemas/Reader" }
+        "503": { $ref: "#/components/responses/Busy" }
+    post:
+      tags: [Readers]
+      summary: Register a reader
+      description: The fields may also be nested under `reader`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewReader" }
+            example: { card_number: "200003", name: Grace Hopper, email: grace@example.com }
+      responses:
+        "201":
+          description: The new reader
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Reader" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "422":
+          description: Invalid value, or the card number or email is taken
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                error:
+                  code: validation_failed
+                  message: Validation failed
+                  details: { email: [has already been taken] }
+        "503": { $ref: "#/components/responses/Busy" }
+
+components:
+  parameters:
+    SerialNumber:
+      name: serial_number
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/SixDigits" }
+      example: "000123"
+
+  responses:
+    BadRequest:
+      description: >-
+        A required parameter is missing or has the wrong type, the body is not
+        valid JSON, or a value holds a null byte
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            error: { code: bad_request, message: "Missing or invalid parameter: card_number" }
+    BookNotFound:
+      description: No such book, or it was deleted
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            error: { code: book_not_found, message: Book not found }
+    Busy:
+      description: Lock or statement timeout, deadlock or serialization conflict. Safe to retry.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            error: { code: busy, message: "The record is busy, please try again" }
+
+  schemas:
+    SixDigits:
+      type: string
+      pattern: "^[0-9]{6}$"
+      example: "000123"
+    NewBook:
+      type: object
+      required: [serial_number, title, author]
+      properties:
+        serial_number: { $ref: "#/components/schemas/SixDigits" }
+        title: { type: string, maxLength: 500, description: No control characters. }
+        author: { type: string, maxLength: 255, description: No control characters. }
+    Book:
+      type: object
+      required: [serial_number, title, author, status, current_borrowing]
+      properties:
+        serial_number: { $ref: "#/components/schemas/SixDigits" }
+        title: { type: string }
+        author: { type: string }
+        status: { type: string, enum: [available, borrowed] }
+        current_borrowing:
+          oneOf:
+            - $ref: "#/components/schemas/Borrowing"
+            - type: "null"
+    BookWithHistory:
+      allOf:
+        - $ref: "#/components/schemas/Book"
+        - type: object
+          required: [borrowings]
+          properties:
+            borrowings:
+              type: array
+              items: { $ref: "#/components/schemas/Borrowing" }
+    Borrowing:
+      type: object
+      required: [id, borrowed_at, due_on, returned_at, overdue, reader]
+      properties:
+        id: { type: integer }
+        borrowed_at: { type: string, format: date-time }
+        due_on: { type: string, format: date }
+        returned_at: { type: [string, "null"], format: date-time }
+        overdue: { type: boolean }
+        reader: { $ref: "#/components/schemas/Reader" }
+    NewReader:
+      type: object
+      required: [card_number, name, email]
+      properties:
+        card_number: { $ref: "#/components/schemas/SixDigits" }
+        name: { type: string, maxLength: 255, description: No control characters. }
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          description: Unique, ignoring case. Stored in lower case.
+    Reader:
+      type: object
+      required: [card_number, name, email]
+      properties:
+        card_number: { $ref: "#/components/schemas/SixDigits" }
+        name: { type: string }
+        email: { type: string, format: email }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum:
+                - bad_request
+                - book_not_found
+                - reader_not_found
+                - validation_failed
+                - book_already_borrowed
+                - book_not_borrowed
+                - book_borrowed
+                - borrowing_not_current
+                - busy
+            message: { type: string }
+            details:
+              type: object
+              description: Only on validation errors, per field.
+              additionalProperties:
+                type: array
+                items: { type: string }
