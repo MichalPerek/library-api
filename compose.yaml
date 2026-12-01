@@ -1,6 +1,6 @@
 x-app: &app
   image: library-api
-  environment:
+  environment: &env
     DB_HOST: db
     DB_USER: library
     DB_PASSWORD: library
@@ -40,6 +40,10 @@ services:
     <<: *app
     build: .
     command: bin/rails db:prepare db:seed
+    environment:
+      <<: *env
+      # Long backfills and index builds must not be cancelled like a slow request.
+      DB_STATEMENT_TIMEOUT: "0"
     depends_on:
       db:
         condition: service_healthy
