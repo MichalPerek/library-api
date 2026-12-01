@@ -10,6 +10,9 @@ class Borrowing < ApplicationRecord
   # Must exceed mail server timeouts and be shorter than the scan interval.
   REMINDER_CLAIM_TIMEOUT = 10.minutes
 
+  # The daily report looks this far back, so a skipped report is made up later.
+  MISSED_REPORT_DAYS = 7
+
   belongs_to :book
   belongs_to :reader
 
@@ -23,13 +26,25 @@ class Borrowing < ApplicationRecord
     active.where(due_on: due_on, REMINDER_COLUMNS.fetch(kind)[:sent] => nil)
   }
 
+  # Unsent, and too late to send now.
+  scope :missed_reminder, ->(kind) {
+    last_due_on = Date.current - { "due_soon" => 0, "due_today" => 1 }.fetch(kind)
+    due_on = (last_due_on - (MISSED_REPORT_DAYS - 1))..last_due_on
+
+    active.where(due_on: due_on, REMINDER_COLUMNS.fetch(kind)[:sent] => nil)
+  }
+
   # A single UPDATE: only one worker wins, and no lock is held afterwards.
+  # Returns the claim time, which identifies the owner, or nil.
   def self.claim_reminder(id, kind)
     column = REMINDER_COLUMNS.fetch(kind)[:claimed]
+    claimed_at = Time.current
 
-    awaiting_reminder(kind)
+    claimed = awaiting_reminder(kind)
       .where(id: id, column => [ nil, ..REMINDER_CLAIM_TIMEOUT.ago ])
-      .update_all(column => Time.current) == 1
+      .update_all(column => claimed_at) == 1
+
+    claimed_at if claimed
   end
 
   # Stored, so changing the loan period does not move existing due dates.

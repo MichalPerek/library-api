@@ -3,3 +3,9 @@ send_due_reminders:
   cron: "*/15 9-20 * * * Europe/Warsaw"
   class: SendDueRemindersJob
   queue: default
+
+report_missed_reminders:
+  # Daily, in opening hours: logs reminders that are now too late to send.
+  cron: "5 9 * * * Europe/Warsaw"
+  class: ReportMissedRemindersJob
+  queue: default

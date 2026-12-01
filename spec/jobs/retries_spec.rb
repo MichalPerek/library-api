@@ -23,6 +23,17 @@ RSpec.describe ApplicationJob, type: :job do
     expect(SendDueRemindersJob).to have_been_enqueued
   end
 
+  it "does not count waiting for a claimed reminder as a failed attempt" do
+    borrowing = create(:borrowing, due_on: Date.current, due_date_reminder_claimed_at: Time.current)
+    job = SendReminderJob.new(borrowing.id, "due_today")
+    failures = { "[StandardError]" => described_class::MAX_ATTEMPTS - 1 }
+    job.exception_executions = failures.dup
+
+    job.perform_now
+
+    expect(enqueued_jobs.sole["exception_executions"]).to eq(failures)
+  end
+
   it "gives up after the last attempt and hands the error to Sidekiq" do
     job = SendReminderJob.new(0, "unknown_kind")
     job.exception_executions = { "[StandardError]" => described_class::MAX_ATTEMPTS - 1 }
