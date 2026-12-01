@@ -14,9 +14,9 @@ RSpec.describe "GET /api/v1/books/:serial_number", type: :request do
     create(:borrowing) # another book's loan
 
     # Starts in winter time, ends in summer time, and is returned late.
-    first = travel_to("2026-03-20 12:00") { book.borrow!(ada) }
-    travel_to("2026-04-25 16:30") { book.return_book!(first.id) }
-    second = travel_to("2026-05-04 09:15") { book.borrow!(alan) }
+    first = travel_to("2026-03-20 12:00") { Borrowings::Create.call(book: book, reader: ada) }
+    travel_to("2026-04-25 16:30") { Borrowings::Return.call(book: book, borrowing_id: first.id) }
+    second = travel_to("2026-05-04 09:15") { Borrowings::Create.call(book: book, reader: alan) }
     travel_to("2026-05-10 10:00") { show }
 
     current = {

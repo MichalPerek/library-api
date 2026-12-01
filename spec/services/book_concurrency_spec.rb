@@ -1,7 +1,7 @@
 require "rails_helper"
 
 # No test transaction, so that threads can see each other's data.
-RSpec.describe Book, "under concurrent access", type: :model do
+RSpec.describe "Concurrent writes to one book" do
   self.use_transactional_tests = false
 
   let!(:book) { create(:book) }
@@ -11,6 +11,19 @@ RSpec.describe Book, "under concurrent access", type: :model do
     Borrowing.delete_all
     Book.delete_all
     Reader.delete_all
+  end
+
+  # Each call loads its own copy of the book, as separate requests do.
+  def borrow(reader, target = Book.find(book.id))
+    Borrowings::Create.call(book: target, reader: reader)
+  end
+
+  def give_back(loan, target = Book.find(book.id))
+    Borrowings::Return.call(book: target, borrowing_id: loan.id)
+  end
+
+  def delete(target = Book.find(book.id))
+    Books::Delete.call(book: target)
   end
 
   def race(*actions)
@@ -58,47 +71,47 @@ RSpec.describe Book, "under concurrent access", type: :model do
   describe "taking the book lock" do
     it "happens when borrowing" do
       while_book_is_locked do
-        expect { Book.find(book.id).borrow!(readers.first) }.to raise_error(ActiveRecord::LockWaitTimeout)
+        expect { borrow(readers.first) }.to raise_error(ActiveRecord::LockWaitTimeout)
       end
     end
 
     it "happens when returning" do
-      borrowing = book.borrow!(readers.first)
+      borrowing = borrow(readers.first)
 
       while_book_is_locked do
-        expect { Book.find(book.id).return_book!(borrowing.id) }.to raise_error(ActiveRecord::LockWaitTimeout)
+        expect { give_back(borrowing) }.to raise_error(ActiveRecord::LockWaitTimeout)
       end
     end
 
     it "happens when deleting" do
       while_book_is_locked do
-        expect { Book.find(book.id).soft_delete! }.to raise_error(ActiveRecord::LockWaitTimeout)
+        expect { delete }.to raise_error(ActiveRecord::LockWaitTimeout)
       end
     end
   end
 
   it "lets only one of several simultaneous borrowers get the book" do
-    results = race(*readers.map { |reader| -> { Book.find(book.id).borrow!(reader) } })
+    results = race(*readers.map { |reader| -> { borrow(reader) } })
 
     expect(results).to contain_exactly(:ok, *[ "book_already_borrowed" ] * 3)
     expect(book.borrowings.active.count).to eq(1)
   end
 
   it "sees a return that finished while it waited for the lock" do
-    loan = book.borrow!(readers.first)
+    loan = borrow(readers.first)
     # Another return gets in just before this one takes the lock.
     allow(book).to receive(:lock!).and_wrap_original do |lock, *args|
-      Book.find(book.id).return_book!(loan.id)
+      give_back(loan)
       lock.call(*args)
     end
 
-    expect { book.return_book!(loan.id) }.to raise_error(LibraryError::BookNotBorrowed)
+    expect { give_back(loan, book) }.to raise_error(LibraryError::BookNotBorrowed)
   end
 
   it "never leaves a deleted book on loan" do
     results = race(
-      -> { Book.find(book.id).borrow!(readers.first) },
-      -> { Book.find(book.id).soft_delete! }
+      -> { borrow(readers.first) },
+      -> { delete }
     )
 
     expect(results.count(:ok)).to eq(1)
@@ -111,9 +124,9 @@ RSpec.describe Book, "under concurrent access", type: :model do
         Book.transaction(isolation: isolation) do
           stale = Book.find(book.id) # the first read fixes the snapshot
           Thread.new do
-            ActiveRecord::Base.connection_pool.with_connection { Book.find(book.id).borrow!(readers.first) }
+            ActiveRecord::Base.connection_pool.with_connection { borrow(readers.first) }
           end.join
-          stale.soft_delete!
+          delete(stale)
         end
       end
 

@@ -65,7 +65,7 @@ RSpec.describe "Due date reminders", type: :job do
   it "does not send if the book is returned after the job was enqueued" do
     travel_to Time.zone.local(2026, 11, 28, 9) do
       SendDueRemindersJob.perform_now
-      borrowing.book.return_book!(borrowing.id)
+      Borrowings::Return.call(book: borrowing.book, borrowing_id: borrowing.id)
       perform_enqueued_jobs
     end
 

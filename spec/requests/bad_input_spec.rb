@@ -53,7 +53,7 @@ RSpec.describe "Bad input", type: :request do
   end
 
   it "takes a borrowing id only as a number or text" do
-    borrowing = book.borrow!(create(:reader))
+    borrowing = Borrowings::Create.call(book: book, reader: create(:reader))
     path = "/api/v1/books/#{book.serial_number}/return"
 
     [ true, borrowing.id + 0.5 ].each do |value|

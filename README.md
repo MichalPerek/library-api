@@ -70,7 +70,7 @@ done; wait
   delete racing borrow.
 - Designed for `READ COMMITTED`. Borrow updates the book row, so under stricter
   isolation a delete with an older view fails.
-- Only the model, not the database, stops lending deleted books or deleting
+- Only the services, not the database, stop lending deleted books or deleting
   loaned ones.
 - Timeouts: lock 3s, statement 15s, idle transaction 30s. `migrate` has no
   statement limit, so run long migrations with
@@ -118,6 +118,8 @@ docker compose run --rm web bin/brakeman
 
 ## Design
 
+- Controllers handle HTTP. Each API write is a service in `app/services`, which
+  owns any transaction and lock. Reads stay in controllers.
 - Availability is derived from loans: no status column to disagree.
 - Due dates (30 days) are stored; a new loan period would not move them.
 - A recurring query finds reminders; returned books drop out by themselves.

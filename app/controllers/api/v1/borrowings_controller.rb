@@ -7,7 +7,7 @@ module Api
         book = find_book(params[:book_serial_number])
         reader = Reader.find_by(card_number: card_number) or raise LibraryError::ReaderNotFound
 
-        borrowing = book.borrow!(reader)
+        borrowing = Borrowings::Create.call(book: book, reader: reader)
 
         render status: :created, json: BookSerializer.call(book, current_borrowing: borrowing)
       end

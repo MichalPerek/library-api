@@ -6,7 +6,7 @@ module Api
         require_type(:borrowing_id, borrowing_id, Integer, String)
         book = find_book(params[:book_serial_number])
 
-        book.return_book!(borrowing_id)
+        Borrowings::Return.call(book: book, borrowing_id: borrowing_id)
 
         render json: BookSerializer.call(book, current_borrowing: nil)
       end

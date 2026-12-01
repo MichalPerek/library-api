@@ -18,13 +18,13 @@ module Api
       end
 
       def create
-        book = Book.create!(expect_strings(:book, %i[ serial_number title author ]))
+        book = Books::Create.call(attributes: expect_strings(:book, %i[ serial_number title author ]))
 
         render status: :created, json: BookSerializer.call(book, current_borrowing: nil)
       end
 
       def destroy
-        find_book(params[:serial_number]).soft_delete!
+        Books::Delete.call(book: find_book(params[:serial_number]))
 
         head :no_content
       end

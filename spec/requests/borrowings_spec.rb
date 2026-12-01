@@ -94,14 +94,14 @@ RSpec.describe "Borrowing and returning", type: :request do
   end
 
   it "answers 404 for a deleted book" do
-    book.soft_delete!
+    Books::Delete.call(book: book)
     borrow
 
     expect(response).to have_http_status(:not_found)
   end
 
   it "answers 503 when the book stays locked" do
-    allow_any_instance_of(Book).to receive(:borrow!).and_raise(ActiveRecord::LockWaitTimeout)
+    allow(Borrowings::Create).to receive(:call).and_raise(ActiveRecord::LockWaitTimeout)
 
     borrow
 
@@ -110,7 +110,7 @@ RSpec.describe "Borrowing and returning", type: :request do
   end
 
   it "answers 503 when the database cannot serialize the transaction" do
-    allow_any_instance_of(Book).to receive(:borrow!).and_raise(ActiveRecord::SerializationFailure)
+    allow(Borrowings::Create).to receive(:call).and_raise(ActiveRecord::SerializationFailure)
 
     borrow
 
