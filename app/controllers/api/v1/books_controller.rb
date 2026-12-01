@@ -20,7 +20,7 @@ module Api
       def create
         book = Book.create!(expect_strings(:book, %i[ serial_number title author ]))
 
-        render status: :created, json: BookSerializer.call(book)
+        render status: :created, json: BookSerializer.call(book, current_borrowing: nil)
       end
 
       def destroy

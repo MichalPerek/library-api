@@ -11,6 +11,19 @@ RSpec.describe "Books API", type: :request do
       expect(json).to include("serial_number" => "000042", "title" => "Dune", "author" => "Frank Herbert")
     end
 
+    # A query after the commit could time out and report a saved book as failed.
+    it "does not look for a loan of the book it has just saved" do
+      queries = []
+      record = ->(*, payload) { queries << payload[:sql] }
+
+      ActiveSupport::Notifications.subscribed(record, "sql.active_record") do
+        post "/api/v1/books", params: attributes, as: :json
+      end
+
+      expect(response).to have_http_status(:created)
+      expect(queries.grep(/borrowings/)).to be_empty
+    end
+
     it "returns validation errors" do
       post "/api/v1/books", params: attributes.merge(serial_number: "42"), as: :json
 
