@@ -1,151 +1,112 @@
 # Library API
 
-A JSON API for library staff to manage books, register readers, lend and take
-back books, and remind readers about due dates by email.
+A JSON API for library staff to manage books, readers and loans.
+Ruby 4.0, Rails 8.1, PostgreSQL 18, Sidekiq, RSpec.
 
-Ruby 4.0, Rails 8.1 (API mode), PostgreSQL 18, Sidekiq with Redis, RSpec.
-
-## Running it
-
-Requires Docker with Compose v2 or newer. No `.env` file or keys are needed.
+## Run
 
 ```sh
 docker compose up
 ```
 
-The API listens on <http://localhost:3000> (use `WEB_PORT=3001 docker compose up`
-if the port is taken).
-
-| Service         | Role                                              |
-|-----------------|---------------------------------------------------|
-| `db`            | PostgreSQL                                        |
-| `redis`         | Job queues                                        |
-| `migrate`       | Runs once: prepares the database, loads demo data |
-| `web`           | The API                                           |
-| `worker`        | Reminder schedule and the scan for due loans      |
-| `mailer-worker` | Sends email                                       |
-
-The source code is copied into the image, so after changing it run
-`docker compose up --build`. `docker compose down -v` resets the data.
+API: <http://localhost:3000> (change with `WEB_PORT`), with demo data. Rebuild
+after changing code. `docker compose down -v` deletes all data.
 
 ## API
 
-Books are addressed by serial number and readers by card number. Both are
-six-digit numbers sent as **strings**, so leading zeros are preserved.
+Paths start with `/api/v1`.
 
-| Method | Path                                      | Purpose                            |
-|--------|-------------------------------------------|------------------------------------|
-| GET    | `/api/v1/books`                           | All books with their availability  |
-| POST   | `/api/v1/books`                           | Add a book                         |
-| GET    | `/api/v1/books/:serial_number`            | A book with its borrowing history  |
-| DELETE | `/api/v1/books/:serial_number`            | Delete a book                      |
-| POST   | `/api/v1/books/:serial_number/borrowing`  | Borrow                             |
-| POST   | `/api/v1/books/:serial_number/return`     | Return                             |
-| GET    | `/api/v1/readers`                         | All readers                        |
-| POST   | `/api/v1/readers`                         | Register a reader                  |
+```text
+GET, POST    /books                           list with status, add
+GET, DELETE  /books/:serial_number            show with history, delete
+POST         /books/:serial_number/borrowing
+POST         /books/:serial_number/return
+GET, POST    /readers
+```
 
 ```sh
-curl localhost:3000/api/v1/books
+B=localhost:3000/api/v1 H='Content-Type: application/json'
 
-curl -X POST localhost:3000/api/v1/books -H 'Content-Type: application/json' \
-  -d '{"serial_number":"000123","title":"Ulysses","author":"James Joyce"}'
-
-curl -X POST localhost:3000/api/v1/readers -H 'Content-Type: application/json' \
-  -d '{"card_number":"000007","name":"Grace Hopper","email":"grace@example.com"}'
-
-curl -X POST localhost:3000/api/v1/books/000123/borrowing -H 'Content-Type: application/json' \
-  -d '{"card_number":"000007"}'
-
-curl localhost:3000/api/v1/books/000123
-
-# Use the id shown in current_borrowing.
-curl -X POST localhost:3000/api/v1/books/000123/return -H 'Content-Type: application/json' \
-  -d '{"borrowing_id":4}'
-
-curl -i -X DELETE localhost:3000/api/v1/books/000123
+curl -H "$H" $B/books -d '{"serial_number":"000123","title":"Ulysses","author":"James Joyce"}'
+curl -H "$H" $B/books/000123/borrowing -d '{"card_number":"200001"}'
+curl $B/books/000123
+curl -H "$H" $B/books/000123/return -d '{"borrowing_id":4}'
 ```
 
-Errors share one shape, with `details` present for validation errors:
+`borrowing_id` is `current_borrowing.id` (4 on fresh data).
 
-```json
-{ "error": { "code": "validation_failed", "message": "Validation failed",
-             "details": { "serial_number": ["must be exactly six digits"] } } }
-```
+Text fields, including six-digit serial and card numbers, must be JSON strings (a
+number or boolean gives `400`); `borrowing_id` may be a number or a string. A
+`null` field when adding a book or reader gives `422`. Maximum lengths after
+trimming, also database constraints: title 500, author 255, name 255, email 254.
 
-| Status | Codes                                                           |
-|--------|-----------------------------------------------------------------|
-| 400    | `bad_request` (missing parameter, invalid JSON)                 |
-| 404    | `book_not_found`                                                |
-| 409    | `book_already_borrowed`, `book_not_borrowed`, `book_borrowed`, `borrowing_not_current`, `conflict` |
-| 422    | `validation_failed`, `reader_not_found`                         |
-| 503    | `busy` (the database gave up waiting; safe to retry)            |
+Errors are `{"error": {"code": "...", "message": "..."}}`, plus `details` on
+validation errors:
 
-## Two desks, one book
+- `400 bad_request`: missing or mistyped field, invalid JSON, null byte
+- `404 book_not_found`; `422 validation_failed`, `reader_not_found`
+- `409 book_already_borrowed`, `book_not_borrowed`, `book_borrowed`,
+  `borrowing_not_current`, `conflict`
+- `503 busy`: lock or statement timeout, deadlock, serialization conflict; safe
+  to retry
 
-Several desks, or several application servers, may act on the same book at the
-same moment. On freshly loaded data book `100004` is available:
+Unknown routes and unparseable requests (bad encoding, conflicting parameters,
+malformed headers) use another shape; a few contrived ones give `500`.
+
+## Concurrency
+
+One request gets `201`, five get `409` (if book `100004` is available):
 
 ```sh
 for i in 1 2 3 4 5 6; do
-  curl -s -o /dev/null -w '%{http_code}\n' -X POST localhost:3000/api/v1/books/100004/borrowing \
+  curl -s -o /dev/null -w '%{http_code}\n' localhost:3000/api/v1/books/100004/borrowing \
     -H 'Content-Type: application/json' -d '{"card_number":"200002"}' &
 done; wait
 ```
 
-One request gets `201`, the others `409`.
-
-- **Row lock (pessimistic).** Borrow, return and delete start with
-  `SELECT ... FOR UPDATE` on the book, so for one book they run one after another
-  and each sees the previous result. Other books are not affected.
-- **Unique index.** A partial index allows only one active borrowing per book,
-  even for code that forgets the lock. It cannot cover delete against borrow;
-  the lock does.
-- **Stale requests.** Return names the borrowing, so a repeated or delayed return
-  cannot close the next reader's loan.
-- **No endless waiting.** Lock and statement timeouts turn a stuck transaction
-  into a `503`.
-
-The lock lives in PostgreSQL, so it holds for any number of application servers
-using the same primary database. A Redis lock would add a second system that can
-disagree with it. Optimistic locking would add retries without protecting
-anything more. `spec/models/book_concurrency_spec.rb` fails if the lock is
-removed.
-
-This relies on PostgreSQL's default `READ COMMITTED` isolation level. Callers
-must not wrap these operations in a stricter transaction.
+- Borrow, return and delete first lock the book row (`SELECT ... FOR UPDATE`),
+  so they take turns per book, even across app servers on one database.
+- A unique index also limits each book to one active loan. Only the lock stops
+  delete racing borrow.
+- Designed for `READ COMMITTED`. Borrow updates the book row, so under stricter
+  isolation a delete with an older view fails.
+- Only the model, not the database, stops lending deleted books or deleting
+  loaned ones.
+- Timeouts: lock 3s, statement 15s, idle transaction 30s. `migrate` has no
+  statement limit, so run long migrations with
+  `docker compose run --build --rm migrate bin/rails db:migrate`, then
+  `docker compose up -d`.
 
 ## Reminders
 
-Every 15 minutes from 09:00 to 20:45 (Europe/Warsaw) `worker` looks for due
-loans and queues one job per reminder. `mailer-worker` sends them. To see it work
-without waiting, queue the check by hand. The demo data contains one loan due in
-three days and one due on the day it was first loaded.
+Readers are emailed three days before the due date and on it. Every 15 minutes
+from 09:00 to 20:45 `worker` queues them; `mailer-worker` sends. Delivery is off
+in development; each email is logged. Previews:
+<http://localhost:3000/rails/mailers>. To check now (allow a few seconds between
+the commands):
 
 ```sh
 docker compose exec web bin/rails runner SendDueRemindersJob.perform_later
 docker compose logs mailer-worker | grep -A8 '\[mail\]'
 ```
 
-Nothing is really sent; the worker logs each email. If a scheduled run has
-already sent them, they are in the log. Reminders already sent are not sent again
-(`docker compose down -v` starts over). Templates can be previewed at
-<http://localhost:3000/rails/mailers>.
+- A job claims the reminder, sends it with no transaction or lock open, then
+  marks it sent. A failed send releases its claim.
+- A job that raises gets six attempts, then goes to Sidekiq's dead set. One that
+  finds the reminder claimed but still due waits 11 minutes (claims expire after
+  10) without using an attempt.
+- A job lost in a hard crash, or unable to save its retry (Redis down), is not
+  retried. Later runs queue the reminder only while due, so a due date reminder
+  can be lost after the last run.
+- A crash or database error between sending and marking can cause a duplicate.
 
-How delivery behaves:
+A daily 09:05 report logs, but does not resend, reminders now too late to send
+(books still on loan, due in the last 7 days). It alerts nobody and may include
+sent but unmarked emails. Run it (three lines on fresh data):
 
-1. The job **claims** the reminder with a single `UPDATE`, so only one worker can
-   send it, and only while the book is still on loan.
-2. It sends **without any transaction or row lock**, so a slow mail server never
-   blocks the desk.
-3. It marks the reminder as sent. If sending fails, the claim is released and the
-   job retries. A claim left by a dead worker expires after 10 minutes.
-
-Every background job is retried with exponential backoff and jitter: six
-attempts, waiting about 15s, 30s, 1m, 2m and 4m. After that it goes to Sidekiq's
-dead set. A reminder that is still unsent is queued again by the next scan.
-
-A crash between steps 2 and 3 causes a duplicate, which is better than a reminder
-silently lost.
+```sh
+docker compose exec web bin/rails runner ReportMissedRemindersJob.perform_now
+```
 
 ## Tests
 
@@ -155,66 +116,35 @@ docker compose run --rm web bin/rubocop
 docker compose run --rm web bin/brakeman
 ```
 
-## Design decisions
+## Design
 
-- **Availability is derived.** A book is borrowed when it has a borrowing without
-  a return date. There is no status column that could disagree with the history.
-- **Rules are also database constraints** (number formats, uniqueness, required
-  fields, foreign keys, return not before borrowing, one active loan per book).
-- **The due date is stored** as a calendar date in the library's time zone. A
-  change of the loan period would not move existing loans.
-- **Reminders are found by a recurring query**, not scheduled 27 and 30 days
-  ahead. The database stays the only source of truth: returned books drop out by
-  themselves, and a lost job or a missed run is picked up by a later one.
-- **Sidekiq with two queues.** Scanning and sending run in separate processes, so
-  each can be scaled and fail on its own. Jobs are queued only after the database
-  commit.
+- Availability is derived from loans: no status column to disagree.
+- Due dates (30 days) are stored; a new loan period would not move them.
+- A recurring query finds reminders; returned books drop out by themselves.
 
-## Additions beyond the description, and why
+## Additions
 
-- **Reader registration and list.** Borrowing needs readers, and without these
-  there would be no way to create one through the API.
-- **Deleting keeps history.** Books are soft deleted, so past borrowings remain.
-- **A borrowed book cannot be deleted**, otherwise the loan would be lost track of.
-- **`overdue` flag** on borrowings, so staff can see which books are late.
+- **Return needs `borrowing_id`** (not asked for). It stops a repeated or delayed
+  return from closing the next reader's loan. It costs one read to learn the id.
+- **Reader registration and list:** borrowing needs readers.
+- **Delete keeps history** in the database; a borrowed book cannot be deleted.
+- **`overdue` flag** and **missed reminder report**, to spot problems.
 
 ## Assumptions
 
-- Each serial number is one physical copy and is never reused, even after deletion.
-- Staff type serial and card numbers; they are not generated.
-- The library operates in one time zone, Europe/Warsaw.
-- A deleted book is no longer visible through the API.
-- The "three days before" reminder may be sent two days or one day before if the
-  system was down. The due date reminder is only sent on the due date.
+- A serial number is one physical copy.
+- One time zone: Europe/Warsaw.
+- A missed 3-day reminder may go 1-2 days before.
 
 ## Limitations
 
-- No authentication or authorisation, as the description allows.
-- The Docker setup runs in development mode and is not production ready.
-- Lists are not paginated.
-- No overdue notices after the due date.
-- The due date reminder is lost if it cannot be sent by the end of that day, for
-  example when the workers are down or fail during the last run.
-- A book returned at the very moment its reminder is being sent still gets it.
-- An address that always fails is retried by every later run in its window.
-- A repeated *borrow* request that arrives after the book was returned lends it
-  again. Idempotency keys would prevent this.
-- Sidekiq without the paid edition can lose a job that is running during a hard
-  crash. The next scan queues it again.
-- Readers cannot be edited or removed.
+- No authentication: anyone with access sees readers' names and emails.
+- Development mode, exposing error traces; not production ready.
+- No pagination, loan limit or overdue emails.
+- No editing, and no reader removal. A deleted serial number cannot be reused,
+  and that book's history is hidden.
+- A borrow repeated after a return lends again.
+- A return during sending does not stop that email.
+- A failing address is retried by every run while due.
 
-## When it grows
-
-| Change                                     | Add it when                                          |
-|--------------------------------------------|------------------------------------------------------|
-| Keyset pagination on the lists             | There are a few thousand books or readers            |
-| More `mailer-worker` processes, rate limit | Reminders take long to send, or the provider limits  |
-| PgBouncer and a connection budget          | Processes approach the Postgres connection limit     |
-| Titles separate from copies, branches      | Several branches, or several copies per title        |
-| Reservations with an expiry time           | Readers can reserve remotely                         |
-| Search indexes (trigram or full text)      | Searching by title or author is needed               |
-| Read replica for lists and history         | Reads dominate and slightly stale data is acceptable |
-| Idempotency keys                           | Clients retry writes automatically                   |
-
-Adding branches keeps the locking valid as long as all of them write to one
-primary database. Branches working offline would need conflict resolution.
+Next: authentication, editing, pagination, alerting.
