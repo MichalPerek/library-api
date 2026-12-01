@@ -39,12 +39,14 @@ Text fields, including six-digit serial and card numbers, must be JSON strings (
 number or boolean gives `400`); `borrowing_id` may be a number or a string. A
 `null` field when adding a book or reader gives `422`. Maximum lengths after
 trimming, also database constraints: title 500, author 255, name 255, email 254.
+Titles and names cannot contain control characters such as line breaks (`422`).
 
 Errors are `{"error": {"code": "...", "message": "..."}}`, plus `details` on
 validation errors. A taken serial number, card number or email is a
 `validation_failed`, even when two requests race.
 
-- `400 bad_request`: missing or mistyped field, invalid JSON, null byte
+- `400 bad_request`: mistyped field, invalid JSON, null byte, a body with no
+  book or reader fields at all, or a missing `card_number` or `borrowing_id`
 - `404 book_not_found`; `422 validation_failed`, `reader_not_found`
 - `409 book_already_borrowed`, `book_not_borrowed`, `book_borrowed`,
   `borrowing_not_current`

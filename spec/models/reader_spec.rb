@@ -29,6 +29,18 @@ RSpec.describe Reader, type: :model do
     expect(build(:reader, email: "not-an-email")).not_to be_valid
   end
 
+  it "rejects addresses that the mail library would rewrite or fail on" do
+    [ "=?utf-8?q?ada?=@example.com", "a=?utf-8?q?da?=@example.com", "..@example.com", ".@example.com" ].each do |email|
+      expect(build(:reader, email: email)).not_to be_valid, "accepted #{email.inspect}"
+    end
+  end
+
+  it "rejects a name with a line break or other control character" do
+    [ "Ada\nLovelace", "Ada\tLovelace", "Ada\e[2J" ].each do |name|
+      expect(build(:reader, name: name)).not_to be_valid, "accepted #{name.inspect}"
+    end
+  end
+
   it "enforces email uniqueness in the database, ignoring case" do
     create(:reader, email: "ada@example.com")
     other = create(:reader)

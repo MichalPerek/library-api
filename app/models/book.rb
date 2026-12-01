@@ -8,8 +8,8 @@ class Book < ApplicationRecord
 
   # A serial identifies one physical book: never reused, even after deletion.
   validates :serial_number, SixDigitNumber.validation
-  validates :title, presence: true, length: { maximum: 500 }
-  validates :author, presence: true, length: { maximum: 255 }
+  validates :title, presence: true, length: { maximum: 500 }, format: SINGLE_LINE
+  validates :author, presence: true, length: { maximum: 255 }, format: SINGLE_LINE
 
   def deleted?
     deleted_at.present?

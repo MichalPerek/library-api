@@ -31,6 +31,13 @@ RSpec.describe Book, type: :model do
     expect(book.errors.attribute_names).to include(:title, :author)
   end
 
+  it "rejects a title or author with a line break" do
+    book = build(:book, title: "Dune\n[mail] To: someone@example.com", author: "Frank\rHerbert")
+
+    expect(book).not_to be_valid
+    expect(book.errors.attribute_names).to contain_exactly(:title, :author)
+  end
+
   it "enforces the serial number format in the database" do
     book = build(:book, serial_number: "abc")
 
