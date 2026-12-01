@@ -1,6 +1,8 @@
 module Api
   module V1
     class BaseController < ApplicationController
+      before_action :reject_null_bytes
+
       rescue_from LibraryError do |error|
         render_error(error.status, error.code, error.message)
       end
@@ -28,6 +30,32 @@ module Api
       end
 
       private
+
+      # PostgreSQL text cannot hold a null byte; passing one on ends in a 500.
+      def reject_null_bytes
+        return unless null_byte?(request.parameters)
+
+        render_error(:bad_request, "bad_request", "Parameters must not contain null bytes")
+      end
+
+      def null_byte?(value)
+        case value
+        when Hash then null_byte?(value.values)
+        when Array then value.any? { |item| null_byte?(item) }
+        when String then value.include?("\0")
+        end
+      end
+
+      # `expect` also lets numbers and booleans through, and they would be saved as text.
+      def expect_strings(root, fields)
+        attributes = params.expect(root => fields)
+        fields.each { |field| require_type(field, params[root][field], String, NilClass) }
+        attributes
+      end
+
+      def require_type(name, value, *types)
+        raise ActionController::ParameterMissing, name unless types.any? { |type| value.is_a?(type) }
+      end
 
       def find_book(serial_number)
         Book.kept.find_by(serial_number: serial_number) || raise(LibraryError::BookNotFound)

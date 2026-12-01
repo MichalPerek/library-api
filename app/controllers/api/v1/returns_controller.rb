@@ -3,6 +3,7 @@ module Api
     class ReturnsController < BaseController
       def create
         borrowing_id = params.expect(:borrowing_id)
+        require_type(:borrowing_id, borrowing_id, Integer, String)
         book = find_book(params[:book_serial_number])
 
         book.return_book!(borrowing_id)

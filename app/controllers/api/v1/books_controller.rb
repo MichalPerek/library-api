@@ -18,7 +18,7 @@ module Api
       end
 
       def create
-        book = Book.create!(params.expect(book: [ :serial_number, :title, :author ]))
+        book = Book.create!(expect_strings(:book, %i[ serial_number title author ]))
 
         render status: :created, json: BookSerializer.call(book)
       end

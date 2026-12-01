@@ -29,4 +29,21 @@ RSpec.describe Book, type: :model do
 
     expect { book.save!(validate: false) }.to raise_error(ActiveRecord::StatementInvalid, /books_serial_number_format/)
   end
+
+  it "limits the length of the title and author, counted in characters" do
+    book = create(:book, title: "ł" * 500, author: "ł" * 255)
+    book.assign_attributes(title: "a" * 501, author: "a" * 256)
+
+    expect(book).not_to be_valid
+    expect(book.errors.attribute_names).to contain_exactly(:title, :author)
+  end
+
+  it "enforces the length limits in the database" do
+    book = create(:book)
+
+    { title: 501, author: 256 }.each do |column, length|
+      expect { Book.transaction(requires_new: true) { book.update_column(column, "a" * length) } }
+        .to raise_error(ActiveRecord::CheckViolation, /books_#{column}_length/)
+    end
+  end
 end

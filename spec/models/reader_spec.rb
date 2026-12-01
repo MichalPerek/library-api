@@ -35,4 +35,21 @@ RSpec.describe Reader, type: :model do
 
     expect { other.update_column(:email, "ADA@example.com") }.to raise_error(ActiveRecord::RecordNotUnique)
   end
+
+  it "limits the length of the name and email" do
+    reader = create(:reader, name: "ł" * 255, email: "#{"a" * 242}@example.com")
+    reader.assign_attributes(name: "a" * 256, email: "#{"a" * 243}@example.com")
+
+    expect(reader).not_to be_valid
+    expect(reader.errors.attribute_names).to contain_exactly(:name, :email)
+  end
+
+  it "enforces the length limits in the database" do
+    reader = create(:reader)
+
+    { name: 256, email: 255 }.each do |column, length|
+      expect { Reader.transaction(requires_new: true) { reader.update_column(column, "a" * length) } }
+        .to raise_error(ActiveRecord::CheckViolation, /readers_#{column}_length/)
+    end
+  end
 end

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_30_000005) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_01_000002) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -24,6 +24,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_000005) do
     t.index ["serial_number"], name: "index_books_on_serial_number", unique: true
     t.check_constraint "btrim(author::text) <> ''::text", name: "books_author_present"
     t.check_constraint "btrim(title::text) <> ''::text", name: "books_title_present"
+    t.check_constraint "char_length(author::text) <= 255", name: "books_author_length"
+    t.check_constraint "char_length(title::text) <= 500", name: "books_title_length"
     t.check_constraint "serial_number::text ~ '^[0-9]{6}$'::text", name: "books_serial_number_format"
   end
 
@@ -56,6 +58,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_000005) do
     t.index ["card_number"], name: "index_readers_on_card_number", unique: true
     t.check_constraint "btrim(name::text) <> ''::text", name: "readers_name_present"
     t.check_constraint "card_number::text ~ '^[0-9]{6}$'::text", name: "readers_card_number_format"
+    t.check_constraint "char_length(email::text) <= 254", name: "readers_email_length"
+    t.check_constraint "char_length(name::text) <= 255", name: "readers_name_length"
   end
 
   add_foreign_key "borrowings", "books", on_delete: :restrict

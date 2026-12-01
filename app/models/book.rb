@@ -8,7 +8,8 @@ class Book < ApplicationRecord
 
   # A serial identifies one physical book: never reused, even after deletion.
   validates :serial_number, SixDigitNumber.validation
-  validates :title, :author, presence: true
+  validates :title, presence: true, length: { maximum: 500 }
+  validates :author, presence: true, length: { maximum: 255 }
 
   # Every write locks the book row first, so writes to one book run in turn.
   def borrow!(reader)
