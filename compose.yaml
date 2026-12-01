@@ -53,7 +53,8 @@ services:
     pull_policy: never
     restart: unless-stopped
     ports:
-      - "${WEB_PORT:-3000}:3000"
+      # This machine only: there is no authentication.
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
     depends_on: &ready
       migrate:
         condition: service_completed_successfully
