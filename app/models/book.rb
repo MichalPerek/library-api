@@ -16,6 +16,9 @@ class Book < ApplicationRecord
       ensure_not_deleted!
       raise LibraryError::BookAlreadyBorrowed if borrowings.active.exists?
 
+      # The lock leaves no trace, so a REPEATABLE READ delete with an older
+      # snapshot would miss this loan. A new row version makes it fail instead.
+      touch
       now = Time.current
       borrowings.create!(reader: reader, borrowed_at: now, due_on: Borrowing.due_date_for(now))
     end

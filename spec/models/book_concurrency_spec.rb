@@ -93,4 +93,22 @@ RSpec.describe Book, "under concurrent access", type: :model do
     expect(results.count(:ok)).to eq(1)
     expect(book.reload.deleted? && book.borrowings.active.exists?).to be(false)
   end
+
+  %i[ repeatable_read serializable ].each do |isolation|
+    it "refuses a delete in a #{isolation} transaction that cannot see a newer loan" do
+      delete_with_old_snapshot = lambda do
+        Book.transaction(isolation: isolation) do
+          stale = Book.find(book.id) # the first read fixes the snapshot
+          Thread.new do
+            ActiveRecord::Base.connection_pool.with_connection { Book.find(book.id).borrow!(readers.first) }
+          end.join
+          stale.soft_delete!
+        end
+      end
+
+      expect(&delete_with_old_snapshot).to raise_error(ActiveRecord::SerializationFailure)
+      expect(book.reload).not_to be_deleted
+      expect(book.borrowings.active.count).to eq(1)
+    end
+  end
 end

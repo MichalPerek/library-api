@@ -14,7 +14,8 @@ module Api
         render_error(:conflict, "conflict", "The record conflicts with an existing one")
       end
 
-      rescue_from ActiveRecord::LockWaitTimeout, ActiveRecord::Deadlocked, ActiveRecord::QueryCanceled do
+      rescue_from ActiveRecord::LockWaitTimeout, ActiveRecord::Deadlocked, ActiveRecord::QueryCanceled,
+        ActiveRecord::SerializationFailure do
         render_error(:service_unavailable, "busy", "The record is busy, please try again")
       end
 
