@@ -1,0 +1,22 @@
+# Render Blueprint: one web service (API + jobs, via Solid Queue in Puma) and
+# one Postgres. Both on the free plan.
+databases:
+  - name: library-db
+    plan: free
+
+services:
+  - type: web
+    name: library-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile.production
+    plan: free
+    healthCheckPath: /up
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: library-db
+          property: connectionString
+      - key: SECRET_KEY_BASE
+        generateValue: true
+      - key: SOLID_QUEUE_IN_PUMA
+        value: "true"

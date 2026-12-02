@@ -1,0 +1,29 @@
+# Production image, used by render.yaml. Local development uses ./Dockerfile.
+FROM docker.io/library/ruby:4.0.10-slim
+
+ENV RAILS_ENV=production \
+    BUNDLE_DEPLOYMENT=1 \
+    BUNDLE_WITHOUT="development:test"
+
+WORKDIR /app
+
+RUN apt-get update -qq && \
+    apt-get install --no-install-recommends -y build-essential libpq-dev libyaml-dev pkg-config && \
+    rm -rf /var/lib/apt/lists/*
+
+COPY Gemfile Gemfile.lock .ruby-version ./
+RUN bundle install && rm -rf ~/.bundle "${BUNDLE_APP_CONFIG:-/usr/local/bundle}"/cache
+
+COPY . .
+
+# The jobs dashboard's CSS and JavaScript; no database or real secret needed.
+RUN SECRET_KEY_BASE_DUMMY=1 bin/rails assets:precompile
+
+RUN useradd --create-home --uid 1000 rails && \
+    mkdir -p log tmp/pids && chown -R rails:rails log tmp
+USER rails
+
+# Migrate and seed on every boot (both are safe to repeat), then serve the API
+# and, through SOLID_QUEUE_IN_PUMA, run the jobs. PORT is set by the host.
+ENTRYPOINT ["bin/docker-entrypoint"]
+CMD ["sh", "-c", "bin/rails db:prepare db:seed && exec bin/rails server -b 0.0.0.0"]

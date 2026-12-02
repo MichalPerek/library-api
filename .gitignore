@@ -1,0 +1,11 @@
+/.bundle
+/.env*
+/log/*
+/tmp/*
+!/log/.keep
+!/tmp/.keep
+/config/master.key
+/config/credentials/*.key
+/coverage
+.idea/
+.DS_Store

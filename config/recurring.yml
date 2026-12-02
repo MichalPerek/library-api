@@ -1,0 +1,15 @@
+# Solid Queue's recurring tasks, for every environment. Its scheduler runs
+# them wherever the jobs run, in the library's time zone.
+send_due_reminders:
+  # Around the clock: reminders are due in the first hours of the day
+  # (Reminder::SEND_SPREAD), and their retries can use the rest of it.
+  class: SendDueRemindersJob
+  queue: default
+  schedule: every 30 minutes
+
+# Solid Queue keeps finished jobs for a day (clear_finished_jobs_after), then
+# this removes them. Failed jobs stay until someone discards them.
+clear_solid_queue_finished_jobs:
+  command: "SolidQueue::Job.clear_finished_in_batches(sleep_between_batches: 0.3)"
+  queue: default
+  schedule: every hour at minute 12

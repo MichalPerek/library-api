@@ -1,0 +1,25 @@
+default: &default
+  adapter: postgresql
+  encoding: unicode
+  host: <%= ENV.fetch("DB_HOST", "localhost") %>
+  username: <%= ENV.fetch("DB_USER", "library") %>
+  password: <%= ENV.fetch("DB_PASSWORD", "library") %>
+  # Per process: Puma's threads, or a job worker's threads plus two of its own.
+  max_connections: <%= ENV.fetch("DB_POOL", 10) %>
+  # Postgres waits forever by default.
+  variables:
+    lock_timeout: 3s
+    statement_timeout: <%= ENV.fetch("DB_STATEMENT_TIMEOUT", "15s") %>
+    idle_in_transaction_session_timeout: 30s
+
+development:
+  <<: *default
+  database: library_api_development
+
+test:
+  <<: *default
+  database: library_api_test
+
+production:
+  <<: *default
+  database: library_api_production

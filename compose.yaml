@@ -1,0 +1,54 @@
+x-app: &app
+  image: library-api
+  environment: &env
+    DB_HOST: db
+    DB_USER: library
+    DB_PASSWORD: library
+    LIBRARY_TIME_ZONE: ${LIBRARY_TIME_ZONE:-Europe/Warsaw}
+
+services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: library
+      POSTGRES_PASSWORD: library
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      # -h forces TCP, so the temporary init server does not count as ready.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "library"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Runs once, so the other services never race on migrations.
+  migrate:
+    <<: *app
+    build: .
+    command: bin/rails db:prepare db:seed
+    environment:
+      <<: *env
+      # Long backfills and index builds must not be cancelled like a slow request.
+      DB_STATEMENT_TIMEOUT: "0"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Serves the API and, through Puma's Solid Queue plugin, runs the jobs.
+  web:
+    <<: *app
+    pull_policy: never
+    restart: unless-stopped
+    environment:
+      <<: *env
+      SOLID_QUEUE_IN_PUMA: "true"
+    ports:
+      # This machine only: there is no authentication.
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  pgdata:

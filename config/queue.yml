@@ -1,0 +1,13 @@
+# Solid Queue's processes, for every environment. They run inside Puma when
+# SOLID_QUEUE_IN_PUMA is set (see config/puma.rb), or on their own with bin/jobs.
+dispatchers:
+  - polling_interval: 1
+    batch_size: 500
+workers:
+  # The scan has a worker of its own, so slow mail can never delay it.
+  - queues: default
+    threads: 1
+    polling_interval: 1
+  - queues: mailers
+    threads: 5
+    polling_interval: 1

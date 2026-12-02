@@ -1,0 +1,5 @@
+Hello <%= @borrowing.reader.name %>,
+
+"<%= @borrowing.book.title %>" by <%= @borrowing.book.author %> (serial <%= @borrowing.book.serial_number %>) is due on <%= @borrowing.due_on.to_fs(:long) %>.
+
+Please return it by that day.

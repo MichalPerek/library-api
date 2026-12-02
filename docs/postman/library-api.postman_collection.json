@@ -1,0 +1,961 @@
+{
+  "info": {
+    "_postman_id": "b6d2f6c0-5a3e-4c1b-9d57-3f1a7c2e8a10",
+    "name": "Library API",
+    "description": "Books, readers, loans and loan reminders. Start the API first (`docker compose up`); `baseUrl` is a collection variable, default `http://localhost:3000/api/v1`.\n\n- **Endpoints**: one request per endpoint. Send them top to bottom.\n- **Demo: book lifecycle**: one story in 21 steps. Run the folder (right-click, *Run folder*) or send the requests one by one. Each request says what to expect. It creates its own readers and book, so it can be repeated.\n\nThere are no automated checks: read the responses.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Endpoints",
+      "description": "Every endpoint, one request each. Send them top to bottom: each uses the data the earlier ones created.",
+      "item": [
+        {
+          "name": "Readers: list",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/readers?page=1&per_page=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "readers"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "per_page",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": "Readers ordered by card number, paginated (`page`, `per_page`). `GET /readers`"
+          },
+          "response": []
+        },
+        {
+          "name": "Readers: register",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/readers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "readers"
+              ]
+            },
+            "description": "Registers a reader. The card number is six digits and the email is unique. Uses a fresh card number and email on every send. `POST /readers`",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"card_number\": \"{{card_number}}\",\n  \"name\": \"Grace Hopper\",\n  \"email\": \"{{email}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const six = () => String(Math.floor(Math.random() * 1e6)).padStart(6, '0');",
+                  "const set = (name, value) => pm.collectionVariables.set(name, value);",
+                  "set('card_number', six());",
+                  "set('email', 'grace.' + Date.now() + '@example.com');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Books: list",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/books?page=1&per_page=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "books"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "per_page",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": "Books with availability, ordered by serial number, paginated. `GET /books`"
+          },
+          "response": []
+        },
+        {
+          "name": "Books: add",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/books",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "books"
+              ]
+            },
+            "description": "Adds a book, available. Uses a fresh serial number on every send. `POST /books`",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"serial_number\": \"{{serial_number}}\",\n  \"title\": \"Ulysses\",\n  \"author\": \"James Joyce\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const six = () => String(Math.floor(Math.random() * 1e6)).padStart(6, '0');",
+                  "const set = (name, value) => pm.collectionVariables.set(name, value);",
+                  "set('serial_number', six());"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Books: show with history",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/books/{{serial_number}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "books",
+                "{{serial_number}}"
+              ]
+            },
+            "description": "One book with its borrowing history, newest first, paginated. `GET /books/:serial_number`"
+          },
+          "response": []
+        },
+        {
+          "name": "Borrowings: borrow a book",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/books/{{serial_number}}/borrowings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "books",
+                "{{serial_number}}",
+                "borrowings"
+              ]
+            },
+            "description": "Borrows the book for the reader. Due 30 calendar days later, in the library's time zone. The borrowing id is saved in `borrowing_id` for the next requests. `POST /books/:serial_number/borrowings`",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"card_number\": \"{{card_number}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Saves the id for the requests below. No checks.",
+                  "if (pm.response.code === 201) pm.collectionVariables.set('borrowing_id', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Borrowings: list reminders",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/books/{{serial_number}}/borrowings/{{borrowing_id}}/reminders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "books",
+                "{{serial_number}}",
+                "borrowings",
+                "{{borrowing_id}}",
+                "reminders"
+              ]
+            },
+            "description": "The borrowing's two reminders (read-only), ordered by `scheduled_at`: `due_soon` three days before the due date and `due_today` on it, each at a random time in the first 5 hours of that day. `GET /books/:serial_number/borrowings/:id/reminders`"
+          },
+          "response": []
+        },
+        {
+          "name": "Borrowings: return a book",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/books/{{serial_number}}/borrowings/{{borrowing_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "books",
+                "{{serial_number}}",
+                "borrowings",
+                "{{borrowing_id}}"
+              ]
+            },
+            "description": "Returns the book. `status: returned` is the only change accepted. Repeating it is safe. `PATCH /books/:serial_number/borrowings/:id`",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"returned\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Books: delete",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/books/{{serial_number}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "books",
+                "{{serial_number}}"
+              ]
+            },
+            "description": "Deletes a book that is not on loan. `204`, no body. `DELETE /books/:serial_number`"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Demo: book lifecycle",
+      "description": "Two readers, one book: borrow, reminders, a refused second loan, return, borrow again, history, delete. Run the folder top to bottom.",
+      "item": [
+        {
+          "name": "01 Register Alice",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/readers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "readers"
+              ]
+            },
+            "description": "Start of the story. Generates a fresh book serial number and fresh card numbers and emails for Alice and Bob, so the folder can be run again.\n\n**Expect:** `201`, Alice's card number, name and email.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"card_number\": \"{{alice_card}}\",\n  \"name\": \"Alice\",\n  \"email\": \"{{alice_email}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const six = () => String(Math.floor(Math.random() * 1e6)).padStart(6, '0');",
+                  "const set = (name, value) => pm.collectionVariables.set(name, value);",
+                  "set('serial_number', six());",
+                  "set('alice_card', six());",
+                  "let bob = six();",
+                  "while (bob === pm.collectionVariables.get('alice_card')) bob = six();",
+                  "set('bob_card', bob);",
+                  "set('alice_email', 'alice.' + Date.now() + '@example.com');",
+                  "set('bob_email', 'bob.' + Date.now() + '@example.com');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 Register Bob",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/readers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "readers"
+              ]
+            },
+            "description": "**Expect:** `201`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"card_number\": \"{{bob_card}}\",\n  \"name\": \"Bob\",\n  \"email\": \"{{bob_email}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "03 Add the book",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/books",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "books"
+              ]
+            },
+            "description": "**Expect:** `201`, `status: available`, `current_borrowing: null`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"serial_number\": \"{{serial_number}}\",\n  \"title\": \"The Left Hand of Darkness\",\n  \"author\": \"Ursula K. Le Guin\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "04 Alice borrows the book",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/books/{{serial_number}}/borrowings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "books",
+                "{{serial_number}}",
+                "borrowings"
+              ]
+            },
+            "description": "**Expect:** `201`, `returned_at: null`, `due_on` 30 days from today. Her borrowing id is saved in `alice_borrowing_id`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"card_number\": \"{{alice_card}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Saves a value for later steps. No checks.",
+                  "if (pm.response.code < 300) pm.collectionVariables.set('alice_borrowing_id', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 Alice's reminders are scheduled",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/books/{{serial_number}}/borrowings/{{alice_borrowing_id}}/reminders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "books",
+                "{{serial_number}}",
+                "borrowings",
+                "{{alice_borrowing_id}}",
+                "reminders"
+              ]
+            },
+            "description": "**Expect:** `200`, two reminders, both `pending`. `due_soon` is scheduled on the day 3 days before `due_on`, `due_today` on `due_on`, each between local midnight and 05:00 (the library's time zone, Europe/Warsaw by default)."
+          },
+          "response": []
+        },
+        {
+          "name": "06 Bob cannot borrow it meanwhile",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/books/{{serial_number}}/borrowings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "books",
+                "{{serial_number}}",
+                "borrowings"
+              ]
+            },
+            "description": "**Expect:** `409`, `book_already_borrowed`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"card_number\": \"{{bob_card}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "07 The book cannot be deleted while borrowed",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/books/{{serial_number}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "books",
+                "{{serial_number}}"
+              ]
+            },
+            "description": "**Expect:** `409`, `book_borrowed`. Nothing is deleted."
+          },
+          "response": []
+        },
+        {
+          "name": "08 Alice returns the book",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/books/{{serial_number}}/borrowings/{{alice_borrowing_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "books",
+                "{{serial_number}}",
+                "borrowings",
+                "{{alice_borrowing_id}}"
+              ]
+            },
+            "description": "**Expect:** `200`, `returned_at` is set. It is saved in `alice_returned_at`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"returned\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Saves a value for later steps. No checks.",
+                  "if (pm.response.code < 300) pm.collectionVariables.set('alice_returned_at', pm.response.json().returned_at);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "09 Alice's reminders are cancelled",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/books/{{serial_number}}/borrowings/{{alice_borrowing_id}}/reminders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "books",
+                "{{serial_number}}",
+                "borrowings",
+                "{{alice_borrowing_id}}",
+                "reminders"
+              ]
+            },
+            "description": "**Expect:** `200`, both reminders `cancelled`. The scheduled times are the same as in step 05."
+          },
+          "response": []
+        },
+        {
+          "name": "10 Bob borrows the same book",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/books/{{serial_number}}/borrowings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "books",
+                "{{serial_number}}",
+                "borrowings"
+              ]
+            },
+            "description": "**Expect:** `201`, a new borrowing with its own `id`, saved in `bob_borrowing_id`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"card_number\": \"{{bob_card}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Saves a value for later steps. No checks.",
+                  "if (pm.response.code < 300) pm.collectionVariables.set('bob_borrowing_id', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "11 Bob's reminders are pending",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/books/{{serial_number}}/borrowings/{{bob_borrowing_id}}/reminders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "books",
+                "{{serial_number}}",
+                "borrowings",
+                "{{bob_borrowing_id}}",
+                "reminders"
+              ]
+            },
+            "description": "**Expect:** `200`, both `pending`, scheduled from Bob's due date. Alice's cancelled reminders do not affect them."
+          },
+          "response": []
+        },
+        {
+          "name": "12 Alice repeats her original return",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/books/{{serial_number}}/borrowings/{{alice_borrowing_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "books",
+                "{{serial_number}}",
+                "borrowings",
+                "{{alice_borrowing_id}}"
+              ]
+            },
+            "description": "A repeated or delayed return of her own borrowing. **Expect:** `200`, and `returned_at` is the same as in step 08. It does not touch Bob's loan.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"returned\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "13 Bob still holds the book",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/books/{{serial_number}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "books",
+                "{{serial_number}}"
+              ]
+            },
+            "description": "**Expect:** `200`, `status: borrowed`, `current_borrowing` is Bob's, and the history has two borrowings: Bob's (active) and Alice's (returned)."
+          },
+          "response": []
+        },
+        {
+          "name": "14 Bob's reminders are unchanged",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/books/{{serial_number}}/borrowings/{{bob_borrowing_id}}/reminders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "books",
+                "{{serial_number}}",
+                "borrowings",
+                "{{bob_borrowing_id}}",
+                "reminders"
+              ]
+            },
+            "description": "**Expect:** `200`, both still `pending`, at the same times as in step 11."
+          },
+          "response": []
+        },
+        {
+          "name": "15 Bob returns the book",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/books/{{serial_number}}/borrowings/{{bob_borrowing_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "books",
+                "{{serial_number}}",
+                "borrowings",
+                "{{bob_borrowing_id}}"
+              ]
+            },
+            "description": "**Expect:** `200`, `returned_at` is set.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"returned\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "16 Bob's reminders are cancelled",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/books/{{serial_number}}/borrowings/{{bob_borrowing_id}}/reminders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "books",
+                "{{serial_number}}",
+                "borrowings",
+                "{{bob_borrowing_id}}",
+                "reminders"
+              ]
+            },
+            "description": "**Expect:** `200`, both `cancelled`."
+          },
+          "response": []
+        },
+        {
+          "name": "17 Alice borrows the book again",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/books/{{serial_number}}/borrowings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "books",
+                "{{serial_number}}",
+                "borrowings"
+              ]
+            },
+            "description": "**Expect:** `201`, a third borrowing with a new `id`, saved in `alice_second_borrowing_id`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"card_number\": \"{{alice_card}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Saves a value for later steps. No checks.",
+                  "if (pm.response.code < 300) pm.collectionVariables.set('alice_second_borrowing_id', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "18 The book has three borrowings in its history",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/books/{{serial_number}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "books",
+                "{{serial_number}}"
+              ]
+            },
+            "description": "**Expect:** `200`, `pagination.total: 3`. Newest first: Alice's second loan (active), Bob's (returned), Alice's first (returned)."
+          },
+          "response": []
+        },
+        {
+          "name": "19 Alice returns the book",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/books/{{serial_number}}/borrowings/{{alice_second_borrowing_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "books",
+                "{{serial_number}}",
+                "borrowings",
+                "{{alice_second_borrowing_id}}"
+              ]
+            },
+            "description": "**Expect:** `200`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"returned\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "20 Delete the book",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/books/{{serial_number}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "books",
+                "{{serial_number}}"
+              ]
+            },
+            "description": "Not on loan any more. **Expect:** `204`, no body."
+          },
+          "response": []
+        },
+        {
+          "name": "21 The deleted book is gone",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/books/{{serial_number}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "books",
+                "{{serial_number}}"
+              ]
+            },
+            "description": "**Expect:** `404`, `book_not_found`."
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000/api/v1",
+      "type": "string"
+    }
+  ]
+}
